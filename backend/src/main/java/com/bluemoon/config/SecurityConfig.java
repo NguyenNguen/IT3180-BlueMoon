@@ -1,105 +1,116 @@
-
 package com.bluemoon.config;
 
-import java.util.List;
-
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.List;
+
 /**
- * Configuration class for Spring Security.
- *
- * This class defines security settings for the application,
- * including CORS configuration, CSRF protection, and
- * HTTP request authorization.
- *
- * @author BlueMoon Team
+ * Central Spring Security configuration for the BlueMoon backend application.
+ * Configures stateless JWT authentication, BCrypt password encoding, endpoint authorization rules,
+ * and Cross-Origin Resource Sharing (CORS) policies for the React frontend.
  */
 @Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
 
+    private final JwtAuthenticationFilter jwtAuthFilter;
+    private final CustomUserDetailsService userDetailsService;
+    private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+
     /**
-     * Configures the security filter chain for HTTP requests.
+     * Defines the HTTP security filter chain, disabling CSRF for stateless REST APIs,
+     * permitting public authentication endpoints, and enforcing JWT validation on protected routes.
      *
-     * CORS is enabled to allow requests from the frontend.
-     * CSRF protection is disabled because the application
-     * currently uses a stateless API approach.
-     *
-     * All HTTP requests are temporarily permitted without
-     * authentication to support initial development and testing.
-     * JWT authentication will be configured later.
-     *
-     * @param http the HttpSecurity object used to configure
-     *             web-based security
-     * @return the configured SecurityFilterChain
-     * @throws Exception if an error occurs during configuration
+     * @param http the {@link HttpSecurity} builder
+     * @return the configured {@link SecurityFilterChain}
+     * @throws Exception if an error occurs while building the security filter chain
      */
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
-
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Configure Cross-Origin Resource Sharing (CORS).
-                .cors(cors -> cors
-                        .configurationSource(corsConfigurationSource())
-                )
-
-                // Disable CSRF protection for the current API configuration.
-                .csrf(csrf -> csrf.disable())
-
-                // Configure authorization rules for HTTP requests.
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .csrf(AbstractHttpConfigurer::disable)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Temporarily allow all requests during the first
-                        // development week. JWT authentication will be
-                        // implemented here in a later development phase.
-                        .anyRequest().permitAll()
-                );
+                        .requestMatchers("/api/auth/**").permitAll()
+                        .anyRequest().authenticated()
+                )
+                .authenticationProvider(authenticationProvider())
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
-        // Build and return the configured security filter chain.
         return http.build();
     }
 
     /**
-     * Defines the Cross-Origin Resource Sharing (CORS) configuration.
+     * Configures the DAO authentication provider backed by {@link CustomUserDetailsService}
+     * and {@link BCryptPasswordEncoder}.
      *
-     * The configuration allows the React frontend running on
-     * localhost:5173 to communicate with the Spring Boot backend.
+     * @return the configured {@link AuthenticationProvider}
+     */
+    @Bean
+    public AuthenticationProvider authenticationProvider() {
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
+        provider.setPasswordEncoder(passwordEncoder());
+        return provider;
+    }
+
+    /**
+     * Exposes the Spring {@link AuthenticationManager} bean for programmatic login authentication.
+     *     * @param config the {@link AuthenticationConfiguration}
+     * @return the {@link AuthenticationManager} instance
+     * @throws Exception if the authentication manager cannot be retrieved
+     */
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+        return config.getAuthenticationManager();
+    }
+
+    /**
+     * Provides the {@link PasswordEncoder} implementation using BCrypt hashing.
      *
-     * @return the CORS configuration source applied to all endpoints
+     * @return a {@link BCryptPasswordEncoder} instance
+     */
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * Configures CORS rules to allow cross-origin requests from the local React (Vite) frontend.
+     *
+     * @return the configured {@link CorsConfigurationSource}
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-
-        // Create a new CORS configuration.
         CorsConfiguration config = new CorsConfiguration();
-
-        // Specify the allowed frontend origin.
-        // Vite React uses port 5173 by default.
         config.setAllowedOrigins(List.of("http://localhost:5173"));
-
-        // Specify the allowed HTTP methods.
-        config.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
-        );
-
-        // Allow all HTTP request headers.
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-
-        // Allow credentials such as cookies and authorization headers.
         config.setAllowCredentials(true);
 
-        // Create a URL-based CORS configuration source.
-        UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
-
-        // Apply the CORS configuration to all API endpoints.
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
-
         return source;
     }
 }
