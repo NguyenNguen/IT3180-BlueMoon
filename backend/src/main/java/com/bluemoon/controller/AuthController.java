@@ -2,6 +2,10 @@ package com.bluemoon.controller;
 
 import com.bluemoon.dto.account.LoginRequest;
 import com.bluemoon.dto.account.LoginResponse;
+import com.bluemoon.dto.account.RegisterRequest;
+import com.bluemoon.dto.account.RegistrationResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import com.bluemoon.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+
+    @PostMapping("/register")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RegistrationResponse register(@Valid @RequestBody RegisterRequest request) {
+        return authService.register(request);
+    }
 
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
