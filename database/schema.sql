@@ -76,6 +76,7 @@ CREATE TABLE fee_campaigns (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     fee_type_id BIGINT NOT NULL,
     title VARCHAR(200) NOT NULL,                -- VD: "Phí quản lý Tháng 12/2026"
+    unit_price DECIMAL(12, 2) NOT NULL DEFAULT 0, -- Lưu cứng đơn giá tại thời điểm tạo đợt thu
     billing_month INT,                          -- 1-12 (NULL nếu là quỹ tự nguyện theo năm/đợt)
     billing_year INT NOT NULL,
     start_date DATE NOT NULL,
