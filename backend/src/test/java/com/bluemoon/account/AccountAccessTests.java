@@ -12,6 +12,17 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import com.bluemoon.dto.apartment.ApartmentCreateRequest;
+import com.bluemoon.dto.residency.ApartmentPresenceResponse;
+import com.bluemoon.dto.residency.ResidentCreateRequest;
+import com.bluemoon.dto.residency.ResidencyEventResponse;
+import com.bluemoon.service.ApartmentService;
+import com.bluemoon.service.ResidentService;
+import com.bluemoon.service.ResidencyEventService;
+import org.springframework.data.domain.Pageable;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,6 +40,9 @@ class AccountAccessTests {
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper json;
     @Autowired private PasswordEncoder encoder;
+    @Autowired private ApartmentService apartments;
+    @Autowired private ResidentService residents;
+    @Autowired private ResidencyEventService events;
 
     @Test
     void accountantGetsOnlyTheApprovedApartmentFields() throws Exception {
@@ -91,25 +105,49 @@ class AccountAccessTests {
     @Test
     void residenceStaffCanReadEditAndRecordButNotReadFullHistory() throws Exception {
         String manager = token("manager1");
-        mvc.perform(get("/api/residents/1").header("Authorization", manager))
+        var apartment = apartments.createApartment(new ApartmentCreateRequest("1002", 10, new BigDecimal("70.50")));
+        var resident = residents.createResident(new ResidentCreateRequest(apartment.id(), "Fixture 1", null, null));
+        residents.createResident(new ResidentCreateRequest(apartment.id(), "Fixture 2", null, null));
+        String residence = "/api/residents/" + resident.id();
+        mvc.perform(post("/api/apartments").header("Authorization", manager)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(post("/api/residents").header("Authorization", manager)).andExpect(status().isMethodNotAllowed());
+        mvc.perform(get(residence).header("Authorization", manager))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.cccd").doesNotHaveJsonPath());
-        mvc.perform(get("/api/residents").param("apartmentId", "1").header("Authorization", manager))
+        mvc.perform(get("/api/residents").param("apartmentId", apartment.id().toString()).header("Authorization", manager))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].cccd").doesNotHaveJsonPath());
-        mvc.perform(patch("/api/residents/1").header("Authorization", manager)
+        mvc.perform(patch(residence).header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON).content("""
                         {"fullName":"Updated resident"}
                         """)).andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Updated resident"));
-        mvc.perform(post("/api/residents/1/residency-events").header("Authorization", manager)
+        mvc.perform(post(residence + "/residency-events").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON).content("""
-                        {"changeType":"TAM_VANG","startDate":"2026-11-10"}
+                        {"changeType":"TAM_VANG","startDate":"2026-11-10","expectedReturnDate":"2026-11-11"}
                         """)).andExpect(status().isCreated()).andExpect(jsonPath("$.changeType").value("TAM_VANG"));
-        mvc.perform(post("/api/residents/1/residency-events").header("Authorization", manager)
+        mvc.perform(post(residence + "/residency-events").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON).content("""
                         {"changeType":"QUAY_VE","startDate":"2026-11-15"}
                         """)).andExpect(status().isCreated()).andExpect(jsonPath("$.changeType").value("QUAY_VE"));
-        mvc.perform(get("/api/residents/1/residency-events").header("Authorization", manager))
+        var day12 = LocalDate.of(2026, 11, 12);
+        var day15 = LocalDate.of(2026, 11, 15);
+        assertThat(events.getPresence(apartment.id(), day12))
+                .isEqualTo(new ApartmentPresenceResponse(apartment.id(), day12, 2, 1, 1));
+        assertThat(events.getPresence(apartment.id(), day15))
+                .isEqualTo(new ApartmentPresenceResponse(apartment.id(), day15, 2, 2, 0));
+        assertThat(events.listEvents(resident.id(), Pageable.unpaged()).items())
+                .extracting(ResidencyEventResponse::changeType).containsExactly("QUAY_VE", "TAM_VANG");
+        mvc.perform(post(residence + "/residency-events").header("Authorization", manager)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"changeType":"QUAY_VE","startDate":"2026-11-16"}
+                        """)).andExpect(status().isConflict());
+        mvc.perform(patch(residence).header("Authorization", manager)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                        {"dateOfBirth":"2099-01-01"}
+                        """)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/residents/9999").header("Authorization", manager))
+                .andExpect(status().isNotFound());
+        mvc.perform(get(residence + "/residency-events").header("Authorization", manager))
                 .andExpect(status().isMethodNotAllowed());
-        mvc.perform(get("/api/residents/1").header("Authorization", token("admin")))
+        mvc.perform(get(residence).header("Authorization", token("admin")))
                 .andExpect(status().isForbidden());
     }
 
