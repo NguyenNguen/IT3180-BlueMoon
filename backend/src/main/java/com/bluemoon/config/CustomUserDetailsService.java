@@ -34,7 +34,7 @@ public class CustomUserDetailsService implements UserDetailsService {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("Không tìm thấy tài khoản: " + username));
 
-        boolean isActive = user.getIsActive() == null || user.getIsActive();
+        boolean isActive = Boolean.TRUE.equals(user.getIsActive());
         String roleName = (user.getRole() != null && !user.getRole().isBlank())
                 ? user.getRole().toUpperCase()
                 : "STAFF";

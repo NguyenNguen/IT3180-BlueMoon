@@ -6,7 +6,7 @@ Nhánh `feat/be1-contracts` lấy từ `origin/develop` tại `9b4c912`. Đích 
 
 - **Đề bài yêu cầu.** Theo phần mô tả được cung cấp của “Đề tài bài tập lớn”, trang in 7 yêu cầu đăng nhập bằng tài khoản đã cung cấp, quản lý thông tin cá nhân và đổi mật khẩu. Trang 8 liệt kê đăng ký tài khoản. Luồng 2 bao gồm căn hộ, nhân khẩu, biến động, tạm trú và tạm vắng. Trang 6 mô tả phí theo diện tích sở hữu. Việc xét căn đủ điều kiện thu phí và xác định có người ở cần hai quy tắc riêng. Xe và tiện ích thuộc v2.0. Bản đề gốc chưa có trong checkout để đối chiếu trực tiếp.
 - **Nhóm đã duyệt.** Chưa có quyết định D1–D4 được ghi nhận trong repo hoặc tài liệu đầu vào. Mục 2 ghi những gì đang có trên `develop`. Quyền truy cập trong ma trận vẫn cần nhóm xác nhận.
-- **Đang đề xuất.** Toàn bộ endpoint, chữ ký service/controller, payload HTTP và mô hình cấp quyền ở mục 3–5 dùng để review và mock. Các DTO Java hiện có thể kiểm thử độc lập.
+- **Đang đề xuất.** Mục 3–5 giữ hợp đồng và dữ liệu mock để các nhóm review. Mục 8 ghi các endpoint tài khoản đã triển khai, hợp đồng thực tế và phần chờ D1/D2. Các DTO Java có thể kiểm thử độc lập.
 
 | Quyết định | Đề xuất để review | Ai cần xác nhận và phần còn mở |
 |---|---|---|
@@ -15,7 +15,7 @@ Nhánh `feat/be1-contracts` lấy từ `origin/develop` tại `9b4c912`. Đích 
 | D3. Cư trú | Tách loại cư trú và đợt vắng mặt về mặt nghiệp vụ. Tạm vắng giữ liên kết căn. Quay về đóng đợt vắng. Chuyển đi kết thúc thời gian cư trú tại căn. | BE1, BE3, FE chốt chuyển căn, ngày hiệu lực, hồi tố, thời gian bắt đầu/kết thúc, xử lý quay về, điều kiện xung đột và trường thông tin bổ sung. Chốt có cần lưu người ghi nhận. |
 | D4. Căn đang sử dụng và căn đủ điều kiện thu phí | Dùng `id`, `apartmentCode`, `areaM2` làm dữ liệu căn cơ bản. Xác định riêng trạng thái sử dụng, số người hiện diện và phạm vi thu của từng khoản theo kỳ. | BE1, BE2, BE3 chốt căn trống có thuộc kỳ thu cụ thể hay không, ngày hiệu lực và dữ liệu chụp tại kỳ. |
 
-Nếu nhóm chọn chờ duyệt, phải ghi `is_active=false` một cách tường minh khi tiếp nhận vì schema mặc định `TRUE`. D1 cần chốt cách phân biệt hồ sơ chờ duyệt với tài khoản đã bị khóa. Sau khi chọn phương án, service mới quyết định về phiên hiện hành khi đổi mật khẩu và chuyển lỗi tài khoản bị vô hiệu hóa sang 401 theo `ErrorResponse`.
+Nếu nhóm chọn chờ duyệt, phải ghi `is_active=false` một cách tường minh khi tiếp nhận vì schema mặc định `TRUE`. D1 cần chốt cách phân biệt hồ sơ chờ duyệt với tài khoản đã bị khóa. Chính sách thu hồi JWT sau khi đổi mật khẩu vẫn chờ D1. API đăng nhập trả 401 theo `ErrorResponse` khi thông tin xác thực sai hoặc tài khoản chưa hoạt động.
 
 Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hiệu lực và link PR ngay trong hàng tương ứng.
 
@@ -34,15 +34,15 @@ Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hi
 
 ## 3. Ma trận hợp đồng dự kiến
 
-Tên controller và service dưới đây là chữ ký thiết kế. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service lấy `username` từ principal cho thao tác hồ sơ và nhật ký.
+Bốn endpoint tài khoản đã có mã theo trạng thái ở mục 8. Các endpoint còn lại dưới đây là thiết kế. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service lấy `username` từ principal cho thao tác hồ sơ và nhật ký.
 
 | Use case | HTTP | Request → response | Controller dự kiến | Service dự kiến | Quyền cần có | Lỗi dự kiến | Bên dùng |
 |---|---|---|---|---|---|---|---|
-| Đăng ký | `POST /api/auth/register` | `RegisterRequest` → 202 `RegistrationResponse` | `AuthController.register(RegisterRequest request)` | `RegistrationResponse AuthService.register(RegisterRequest request)` | Chủ thể được gửi hồ sơ theo D1. Matcher hiện cho truy cập ẩn danh. | 400 dữ liệu sai, 409 trùng username | FE |
+| Đăng ký | `POST /api/auth/register` | `RegisterRequest` → 202 `RegistrationResponse` | `AuthController.register(RegisterRequest request)` | `RegistrationResponse AuthService.register(RegisterRequest request)` | Chủ thể được gửi hồ sơ theo D1. Chưa mở endpoint. | 400 dữ liệu sai, 409 trùng username | FE |
 | Duyệt đăng ký nếu chọn phương án chờ duyệt | `POST /api/admin/users/{userId}/approval` | `ApproveRegistrationRequest` → 204, DTO và vai trò hợp lệ chờ D1–D2 | `AccountAdminController.approveRegistration(Principal principal, Long userId, ApproveRegistrationRequest request)` | `void AccountAdminService.approveRegistration(String actorUsername, Long userId, ApproveRegistrationRequest request)` | Quyền duyệt và cấp vai trò theo D1–D2 | 400, 401, 403, 404, 409 trạng thái không cho duyệt | FE |
 | Đăng nhập | `POST /api/auth/login` | `LoginRequest` → 200 `LoginResponse` | `AuthController.login(LoginRequest request)` | `LoginResponse AuthService.login(LoginRequest request)` | Cho gửi ẩn danh. Tài khoản hợp lệ và được kích hoạt mới nhận JWT. | 400, 401 sai thông tin hoặc tài khoản chưa đủ điều kiện | FE |
-| Xem hồ sơ mình | `GET /api/auth/me` | — → 200 `ProfileResponse` | `ProfileController.getProfile(Principal principal)` | `ProfileResponse ProfileService.getProfile(String username)` | Chủ tài khoản đã xác thực, chờ xác nhận D2 | 401, 404 hồ sơ không còn tồn tại | FE |
-| Sửa hồ sơ mình | `PATCH /api/auth/me` | `UpdateProfileRequest` → 200 `ProfileResponse` | `ProfileController.updateProfile(Principal principal, UpdateProfileRequest request)` | `ProfileResponse ProfileService.updateProfile(String username, UpdateProfileRequest request)` | Chủ tài khoản đã xác thực, chờ xác nhận D2 | 400, 401, 404, 409 email trùng | FE |
+| Xem hồ sơ mình | `GET /api/auth/me` | — → 200 `ProfileResponse` | `ProfileController.getProfile(Principal principal)` | `ProfileResponse ProfileService.getProfile(String username)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 401, 404 hồ sơ không còn tồn tại | FE |
+| Sửa hồ sơ mình | `PATCH /api/auth/me` | `UpdateProfileRequest` → 200 `ProfileResponse` | `ProfileController.updateProfile(Principal principal, UpdateProfileRequest request)` | `ProfileResponse ProfileService.updateProfile(String username, UpdateProfileRequest request)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 400, 401, 404, 409 email trùng | FE |
 | Đổi mật khẩu | `POST /api/auth/me/change-password` | `ChangePasswordRequest` → 204 | `ProfileController.changePassword(Principal principal, ChangePasswordRequest request)` | `void ProfileService.changePassword(String username, ChangePasswordRequest request)` | Chủ tài khoản đã xác thực và xác minh mật khẩu hiện tại | 400, 401 mật khẩu hiện tại sai hoặc phiên không hợp lệ, 404 | FE |
 | Liệt kê, tìm căn theo mã | `GET /api/apartments?apartmentCode=P1002&page=0&size=20` | Mã nếu có và phân trang → 200 `PageResponse<ApartmentResponse>` | `ApartmentController.listApartments(String apartmentCode, Pageable pageable)` | `PageResponse<ApartmentResponse> ApartmentService.listApartments(String apartmentCode, Pageable pageable)` | Quyền đọc danh sách căn theo D2 | 400 query sai, 401, 403 | FE, BE2, BE3 |
 | Xem căn theo id | `GET /api/apartments/{id}` | id nội bộ → 200 `ApartmentResponse` | `ApartmentController.getApartment(Long id)` | `ApartmentResponse ApartmentService.getApartment(Long id)` | Quyền đọc chi tiết căn theo D2 | 400, 401, 403, 404 | FE |
@@ -61,7 +61,7 @@ Lát cắt danh sách căn khi D2 được duyệt sẽ đi từ `ApartmentContr
 
 ## 4. DTO và mock JSON cho FE
 
-Các DTO Java 21 nằm trong [com.bluemoon.dto](../../backend/src/main/java/com/bluemoon/dto). [Be1DtoTests](../../backend/src/test/java/com/bluemoon/dto/Be1DtoTests.java) dùng Jackson và Jakarta Validation để kiểm tra dữ liệu đi qua các DTO. Kiểm tra này chạy độc lập với MVC, security và database. PATCH đề xuất bỏ qua trường vắng mặt hoặc `null` và báo 400 với chuỗi chỉ có khoảng trắng. Cách xóa email, số điện thoại hoặc ngày sinh chờ nhóm chốt. DTO hồ sơ quản trị đi riêng theo D1–D2. Các trường liên hệ chủ hộ, CCCD, loại căn và trạng thái sử dụng/cư trú cần chốt mục đích xuất dữ liệu trước khi đưa vào hợp đồng. Ở PR tính năng, kiểm tra xử lý JSON thừa tại MVC trước khi chốt hành vi 400. DTO hồ sơ chỉ chứa `fullName`, `email` và `phone`. Thông tin đăng nhập, mã cư dân và liên hệ trong các ví dụ đều là giá trị mock.
+Các DTO Java 21 nằm trong [com.bluemoon.dto](../../backend/src/main/java/com/bluemoon/dto). [Be1DtoTests](../../backend/src/test/java/com/bluemoon/dto/Be1DtoTests.java) dùng Jackson và Jakarta Validation để kiểm tra dữ liệu đi qua các DTO. Kiểm tra này chạy độc lập với MVC, security và database. PATCH hồ sơ cá nhân bỏ qua trường vắng mặt hoặc `null` và báo 400 với chuỗi chỉ có khoảng trắng. Cách xóa email hoặc số điện thoại chờ nhóm chốt. DTO hồ sơ quản trị đi riêng theo D1–D2. Các trường liên hệ chủ hộ, CCCD, loại căn và trạng thái sử dụng/cư trú cần chốt mục đích xuất dữ liệu trước khi đưa vào hợp đồng. MVC bỏ qua khóa ngoài DTO cập nhật hồ sơ. Ba trường có thể cập nhật là `fullName`, `email` và `phone`. Thông tin đăng nhập, mã cư dân và liên hệ trong các ví dụ đều là giá trị mock.
 
 ### Phạm vi đã chốt của Prompt 1
 
@@ -218,10 +218,10 @@ Hướng dẫn ở mục 6 đã được chạy lại trên Windows với MySQL 
 
 ## 6. Tái tạo MySQL test trên Windows
 
-Dùng PowerShell 7, JDK hỗ trợ biên dịch Java 21, MySQL Server 8.4 đã cài và Maven Wrapper trong repo. Chạy từ thư mục gốc của worktree `feat/be1-contracts`. Điều chỉnh đường dẫn `-MysqlBin` và `-JdkHome` theo máy. Lần chạy Maven Wrapper đầu tiên có thể cần tải Maven và các phụ thuộc. Hai lượt kiểm thử dùng `clean` để biên dịch lại từ đầu.
+Dùng PowerShell 7, JDK hỗ trợ biên dịch Java 21, MySQL Server 8.4 đã cài và Maven Wrapper trong repo. Chạy từ thư mục gốc của worktree. Dùng `-AccountFlows` trên `feat/be1-accounts` để nạp seed và chạy các ca tài khoản. Điều chỉnh đường dẫn `-MysqlBin` và `-JdkHome` theo máy. Lần chạy Maven Wrapper đầu tiên có thể cần tải Maven và các phụ thuộc. Hai lượt kiểm thử dùng `clean` để biên dịch lại từ đầu.
 
 1. Sao chép khối code trong phần “PowerShell để khởi tạo và kiểm thử” bên dưới vào file `run-be1-mysql-tests.ps1` trong `$env:TEMP`.
-2. Chạy lệnh sau trong PowerShell. Script dùng các chương trình từ bản cài MySQL, tạo thư mục dữ liệu mới trong TEMP và tạo tài khoản chỉ đọc cho riêng database test. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` được đặt trước Maven ngay trong tiến trình PowerShell đó. Mật khẩu do MySQL tạo và được giữ ngoài repo.
+2. Chạy lệnh sau trong PowerShell. Script dùng các chương trình từ bản cài MySQL, tạo thư mục dữ liệu mới trong TEMP và tạo tài khoản ứng dụng riêng trong database test. Chế độ mặc định cấp `SELECT`. Chế độ `-AccountFlows` cấp thêm `UPDATE` trên bảng `users`. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` được đặt trước Maven ngay trong tiến trình PowerShell đó. Mật khẩu do MySQL tạo và được giữ ngoài repo.
 
 ~~~powershell
 & "$env:TEMP\run-be1-mysql-tests.ps1" -Worktree (Get-Location).Path -MysqlBin 'C:\Program Files\MySQL\MySQL Server 8.4\bin' -JdkHome 'C:\Program Files\Java\jdk-25.0.3'
@@ -234,7 +234,7 @@ Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
     Select-Object LocalAddress, LocalPort, OwningProcess
 ~~~
 
-4. Script chạy `contextLoads` trước. Khi đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
+4. Script chạy `contextLoads` theo mặc định hoặc `AccountFlowTests` với `-AccountFlows`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
 
 <details>
 <summary>PowerShell để khởi tạo và kiểm thử</summary>
@@ -243,7 +243,8 @@ Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
 param(
     [string]$Worktree = (Get-Location).Path,
     [string]$MysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin',
-    [string]$JdkHome = $env:JAVA_HOME
+    [string]$JdkHome = $env:JAVA_HOME,
+    [switch]$AccountFlows
 )
 
 $ErrorActionPreference = 'Stop'
@@ -285,6 +286,7 @@ $originalMavenEnv = @{
     SPRING_DATASOURCE_URL = $env:SPRING_DATASOURCE_URL
     SPRING_DATASOURCE_USERNAME = $env:SPRING_DATASOURCE_USERNAME
     SPRING_DATASOURCE_PASSWORD = $env:SPRING_DATASOURCE_PASSWORD
+    BE1_ACCOUNT_TEST_DB = $env:BE1_ACCOUNT_TEST_DB
 }
 $client = @('--no-defaults', '--protocol=TCP', '--host=127.0.0.1', "--port=$port", '--connect-timeout=4', '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names')
 
@@ -350,6 +352,16 @@ try {
     $null = & $mysql @client --user=root "--execute=$testSchema"
     if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated schema failed.' }
     $appSql = "CREATE USER '$appUser'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD; GRANT SELECT ON $db.* TO '$appUser'@'127.0.0.1';"
+    if ($AccountFlows) {
+        $seed = [IO.File]::ReadAllText((Join-Path $worktree 'database/seed_data.sql'))
+        if ([regex]::Matches($seed, $usePattern).Count -ne 1) { throw 'Unexpected database declarations in seed_data.sql.' }
+        $testSeed = [regex]::Replace($seed, $usePattern, "USE $db;")
+        if ($testSeed -match '(?i)\bbluemoon_db\b') { throw 'Unexpected reference to the original database in seed.' }
+
+        $testSeed | & $mysql @client --user=root
+        if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated seed failed.' }
+        $appSql += " GRANT UPDATE ON $db.users TO '$appUser'@'127.0.0.1';"
+    }
     $appResult = & $mysql @client --user=root "--execute=$appSql"
     if ($LASTEXITCODE -ne 0) { throw 'Creating the isolated test account failed.' }
     $appPassword = Read-GeneratedPassword $appResult $appUser
@@ -357,7 +369,15 @@ try {
     $env:MYSQL_PWD = $appPassword
     $tableCount = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();'
     if ($LASTEXITCODE -ne 0 -or $tableCount -ne '9') { throw 'The application account could not see all nine test tables.' }
-    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, no seed. Logs: $testRoot"
+    if ($AccountFlows) {
+        $env:BE1_ACCOUNT_TEST_DB = $db
+        $grants = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SHOW GRANTS FOR CURRENT_USER;'
+        if ($LASTEXITCODE -ne 0) { throw 'Reading isolated test grants failed.' }
+        $grants | Write-Host
+    } else {
+        $env:BE1_ACCOUNT_TEST_DB = $null
+    }
+    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, account seed enabled: $AccountFlows. Logs: $testRoot"
 
     $env:MYSQL_PWD = $null
     $env:SPRING_DATASOURCE_URL = ('jdbc:mysql://127.0.0.1:{0}/{1}?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true' -f $port, $db)
@@ -366,7 +386,11 @@ try {
     $env:JAVA_HOME = $JdkHome
     Push-Location (Join-Path $worktree 'backend')
     try {
-        Invoke-MavenTest 'contextLoads' @('-Dtest=BackendApplicationTests#contextLoads')
+        if ($AccountFlows) {
+            Invoke-MavenTest 'account-flows' @('-Dtest=AccountFlowTests')
+        } else {
+            Invoke-MavenTest 'contextLoads' @('-Dtest=BackendApplicationTests#contextLoads')
+        }
         Invoke-MavenTest 'suite' @()
     } finally {
         Pop-Location
@@ -421,3 +445,35 @@ Prompt 1 đã chạy với `SELECT`. Các test nghiệp vụ ghi trong PR sau ph
 - **BE2** xác nhận dữ liệu căn hộ và diện tích theo kỳ, cùng quy tắc xác định căn thuộc diện thu ở D4.
 - **BE3** xác nhận biến động cư trú ở D3 và dữ liệu cần cho tổng hợp.
 - **FE** review payload mock, phân trang, lỗi và luồng đăng ký. Cả nhóm xác nhận D1–D2 trước khi mở các route tương ứng.
+
+## 8. Prompt 2 | Tài khoản đang hoạt động
+
+**PR 2 phụ thuộc PR 1.** Base tạm của PR 2 là `feat/be1-contracts`, head là `feat/be1-accounts`. Nhánh được tách tại `86d7a3b`, sau commit DTO `497191b` và commit chốt bàn giao. Khi PR 1 vào `develop`, đồng bộ nhánh tài khoản với `develop` và chuyển base PR 2 sang `develop`.
+
+| API | Kết quả và điều kiện |
+|---|---|
+| `POST /api/auth/login` | 200 với `LoginResponse` chứa `token` cho tài khoản có `is_active=true` và đúng mật khẩu. Username sai, mật khẩu sai và tài khoản chưa hoạt động nhận cùng phản hồi 401. |
+| `GET /api/auth/me` | 200 với `ProfileResponse` của tài khoản trong Bearer JWT. |
+| `PATCH /api/auth/me` | 200 với hồ sơ đã lưu. Chỉ cập nhật `fullName`, `email`, `phone`. Trường vắng mặt hoặc `null` giữ giá trị hiện có. Email thuộc tài khoản khác trả 409. Danh tính cập nhật lấy từ JWT. |
+| `POST /api/auth/me/change-password` | 204 sau khi đối chiếu đúng mật khẩu hiện tại và lưu hash BCrypt mới. Mật khẩu hiện tại sai trả 401. Mật khẩu mới vượt 72 byte UTF-8 trả 400. Mật khẩu dùng để xác thực vượt giới hạn này nhận 401 để tránh khớp theo tiền tố BCrypt. |
+
+**Chờ D1/D2.** Đăng ký, duyệt tài khoản và gán vai trò chưa có endpoint triển khai. D1 vẫn cần chốt hiệu lực phiên sau khi đổi mật khẩu. Hiện tại JWT đã cấp tiếp tục dùng được đến khi hết hạn nếu tài khoản vẫn đang hoạt động. D2 vẫn cần chốt các quyền theo vai trò, bao gồm quyền đọc danh sách căn.
+
+### Chạy ca tài khoản với MySQL riêng
+
+Sao chép script ở mục 6 vào TEMP rồi chạy từ thư mục gốc của `feat/be1-accounts`.
+
+~~~powershell
+& "$env:TEMP\run-be1-mysql-tests.ps1" -Worktree (Get-Location).Path -MysqlBin 'C:\Program Files\MySQL\MySQL Server 8.4\bin' -JdkHome 'C:\Program Files\Java\jdk-25.0.3' -AccountFlows
+~~~
+
+Script nạp `schema.sql` và `seed_data.sql` vào instance MySQL mới trên loopback với cổng động. Tài khoản ứng dụng test có `SELECT` trên database test và `UPDATE` trên bảng `users`. Tài khoản thiết lập nạp seed. [AccountFlowTests](../../backend/src/test/java/com/bluemoon/account/AccountFlowTests.java) xác minh tên database trước khi ghi, gán hash BCrypt cho mật khẩu test sinh ngẫu nhiên trên các bản ghi `admin`, `manager1`, `ketoan1` và `pending_user`, rồi khôi phục hash mẫu. Script dừng MySQL test sau khi chạy.
+
+### Kết quả kiểm thử ngày 08/12/2026
+
+MySQL 8.4.13 riêng, dữ liệu từ seed và JDK 25.0.3 biên dịch theo `release 21`. Cả hai lượt chạy lệnh từ `backend` đều thành công.
+
+| Lệnh | Kết quả |
+|---|---|
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountFlowTests' test` | **5/5 đạt**. Bao phủ đăng nhập đang hoạt động, tài khoản bị vô hiệu hóa, hồ sơ theo JWT, email trùng, mật khẩu hiện tại sai, đổi mật khẩu và giới hạn byte BCrypt. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **12/12 đạt**. Gồm 5 test tài khoản, 6 test DTO và 1 test khởi động. 0 lỗi và 0 test bị bỏ qua. |
