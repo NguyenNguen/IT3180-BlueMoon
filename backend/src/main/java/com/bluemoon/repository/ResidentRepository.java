@@ -1,6 +1,8 @@
 package com.bluemoon.repository;
 
 import com.bluemoon.entity.Resident;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -21,6 +23,8 @@ public interface ResidentRepository extends JpaRepository<Resident, Long> {
      * @return a list of residents residing in the specified apartment
      */
     List<Resident> findByApartmentId(Long apartmentId);
+
+    Page<Resident> findByApartmentId(Long apartmentId, Pageable pageable);
 
     /**
      * Retrieves a resident by their Citizen Identity Card (CCCD) number.

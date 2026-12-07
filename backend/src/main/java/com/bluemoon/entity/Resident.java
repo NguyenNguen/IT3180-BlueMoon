@@ -2,10 +2,14 @@ package com.bluemoon.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicInsert;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.LocalDate;
 
 @Entity
+@DynamicInsert
+@DynamicUpdate
 @Table(name = "residents")
 @Data
 @NoArgsConstructor
@@ -30,7 +34,7 @@ public class Resident {
     @Column(name = "gender")
     private String gender;
 
-    @Column(name = "cccd", length = 20)
+    @Column(name = "cccd", unique = true, length = 20)
     private String cccd;
 
     @Column(name = "phone", length = 20)
