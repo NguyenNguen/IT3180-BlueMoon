@@ -63,6 +63,20 @@ Lát cắt danh sách căn khi D2 được duyệt sẽ đi từ `ApartmentContr
 
 Các DTO Java 21 nằm trong [com.bluemoon.dto](../../backend/src/main/java/com/bluemoon/dto). [Be1DtoTests](../../backend/src/test/java/com/bluemoon/dto/Be1DtoTests.java) dùng Jackson và Jakarta Validation để kiểm tra dữ liệu đi qua các DTO. Kiểm tra này chạy độc lập với MVC, security và database. PATCH đề xuất bỏ qua trường vắng mặt hoặc `null` và báo 400 với chuỗi chỉ có khoảng trắng. Cách xóa email, số điện thoại hoặc ngày sinh chờ nhóm chốt. DTO hồ sơ quản trị đi riêng theo D1–D2. Các trường liên hệ chủ hộ, CCCD, loại căn và trạng thái sử dụng/cư trú cần chốt mục đích xuất dữ liệu trước khi đưa vào hợp đồng. Ở PR tính năng, kiểm tra xử lý JSON thừa tại MVC trước khi chốt hành vi 400. DTO hồ sơ chỉ chứa `fullName`, `email` và `phone`. Thông tin đăng nhập, mã cư dân và liên hệ trong các ví dụ đều là giá trị mock.
 
+### Phạm vi đã chốt của Prompt 1
+
+| Nhóm | DTO đã có mã Java | Controller / Service có chữ ký trong ma trận |
+|---|---|---|
+| Đăng ký và đăng nhập | `RegisterRequest`, `RegistrationResponse`, `LoginRequest`, `LoginResponse` | `AuthController` / `AuthService` |
+| Hồ sơ và mật khẩu | `UpdateProfileRequest`, `ProfileResponse`, `ChangePasswordRequest` | `ProfileController` / `ProfileService` |
+| Quản trị tài khoản | `ApproveRegistrationRequest` đang ở thiết kế, chờ D1–D2 | `AccountAdminController` / `AccountAdminService` |
+| Căn hộ | `ApartmentCreateRequest`, `ApartmentUpdateRequest`, `ApartmentResponse` | `ApartmentController` / `ApartmentService` |
+| Cư dân | `ResidentCreateRequest`, `ResidentUpdateRequest`, `ResidentResponse` | `ResidentController` / `ResidentService` |
+| Biến động | `ResidencyEventRequest`, `ResidencyEventResponse` | `ResidencyEventController` / `ResidencyEventService` |
+| Phân trang | `PageResponse<T>` | Dùng chung cho các thao tác liệt kê trong ma trận |
+
+Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và chờ D2 chốt quyền đọc danh sách căn trước khi đăng ký endpoint.
+
 ### Tài khoản
 
 `POST /api/auth/register` theo phương án chờ duyệt. Request rồi đến response 202.
@@ -178,7 +192,7 @@ Các ca nghiệm thu của PR tính năng gồm đăng ký rồi xác thực đ�
 | PR / nhánh | Đã chạy được | Việc còn mở | Lệnh kiểm tra thực chạy và kết quả |
 |---|---|---|---|
 | Khởi tạo bàn giao | Bản dự thảo luồng 1–2 | Đối chiếu repo | Chưa kiểm thử |
-| `feat/be1-contracts` → `develop` | 16 DTO Java được biên dịch và dùng trong `Be1DtoTests`. Mock JSON dành cho FE. | D1–D4. Các lớp controller/service trong ma trận mới có chữ ký đề xuất. Chờ D2 trước khi mở GET danh sách căn. | `./mvnw.cmd --batch-mode --no-transfer-progress -Dtest=Be1DtoTests test` đạt 6/6. `./mvnw.cmd --batch-mode --no-transfer-progress test` đạt 6 test DTO và lỗi ở `BackendApplicationTests.contextLoads` vì MySQL tại `localhost:3306` từ chối kết nối. Cả hai lần dùng JDK 25.0.3 trên máy, biên dịch theo `release 21`. Lần thử với JDK mặc định lỗi `release version 21 not supported`. Lần biên dịch đầu với JDK 25 phát hiện thiếu kiểu generic của `PageResponse`, đã sửa và kiểm thử lại. Chạy lại ngày 08/12 với MySQL biệt lập: contextLoads đạt 1/1, toàn bộ suite đạt 7/7. |
+| `feat/be1-contracts` → `develop` | 16 DTO Java được biên dịch và dùng trong `Be1DtoTests`. Mock JSON dành cho FE. | D1–D4. Các lớp controller/service trong ma trận mới có chữ ký đề xuất. Chờ D2 trước khi mở GET danh sách căn. | `./mvnw.cmd --batch-mode --no-transfer-progress -Dtest=Be1DtoTests test` đạt 6/6. `./mvnw.cmd --batch-mode --no-transfer-progress test` đạt 6 test DTO và lỗi ở `BackendApplicationTests.contextLoads` vì MySQL tại `localhost:3306` từ chối kết nối. Cả hai lần dùng JDK 25.0.3 trên máy, biên dịch theo `release 21`. Lần thử với JDK mặc định lỗi `release version 21 not supported`. Lần biên dịch đầu với JDK 25 phát hiện thiếu kiểu generic của `PageResponse`, đã sửa và kiểm thử lại. Ngày 08/12, cả lượt chạy thường và lượt chạy clean với MySQL biệt lập đều đạt 1/1 contextLoads và 7/7 toàn bộ suite. |
 
 ### Kiểm thử MySQL ngày 08/12/2026
 
@@ -193,15 +207,217 @@ Các ca nghiệm thu của PR tính năng gồm đăng ký rồi xác thực đ�
 
 MySQL test đã được dừng sau khi chạy. GET danh sách căn hộ vẫn chờ D2.
 
-## 6. Mô tả PR đề xuất
+### Chạy lại từ đầu để chốt Prompt 1 ngày 08/12/2026
+
+Hướng dẫn ở mục 6 đã được chạy lại trên Windows với MySQL 8.4.13. Lần này Windows cấp cổng `57225` và script tạo database `bluemoonbe1testf942e8d3c4c6`. Tài khoản test chỉ có `SELECT`, schema có chín bảng và không nạp seed. MySQL test đã dừng sau cả hai lượt.
+
+| Lệnh thực chạy từ `backend` | Kết quả |
+|---|---|
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=BackendApplicationTests#contextLoads' test` | `BUILD SUCCESS`, 1/1 đạt. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | `BUILD SUCCESS`, 7/7 đạt. 0 lỗi, 0 test bị bỏ qua. |
+
+## 6. Tái tạo MySQL test trên Windows
+
+Dùng PowerShell 7, JDK hỗ trợ biên dịch Java 21, MySQL Server 8.4 đã cài và Maven Wrapper trong repo. Chạy từ thư mục gốc của worktree `feat/be1-contracts`. Điều chỉnh đường dẫn `-MysqlBin` và `-JdkHome` theo máy. Lần chạy Maven Wrapper đầu tiên có thể cần tải Maven và các phụ thuộc. Hai lượt kiểm thử dùng `clean` để biên dịch lại từ đầu.
+
+1. Sao chép khối code trong phần “PowerShell để khởi tạo và kiểm thử” bên dưới vào file `run-be1-mysql-tests.ps1` trong `$env:TEMP`.
+2. Chạy lệnh sau trong PowerShell. Script dùng các chương trình từ bản cài MySQL, tạo thư mục dữ liệu mới trong TEMP và tạo tài khoản chỉ đọc cho riêng database test. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` được đặt trước Maven ngay trong tiến trình PowerShell đó. Mật khẩu do MySQL tạo và được giữ ngoài repo.
+
+~~~powershell
+& "$env:TEMP\run-be1-mysql-tests.ps1" -Worktree (Get-Location).Path -MysqlBin 'C:\Program Files\MySQL\MySQL Server 8.4\bin' -JdkHome 'C:\Program Files\Java\jdk-25.0.3'
+~~~
+
+3. Script lấy cổng trống từ Windows bằng cách bind `TcpListener` tới `127.0.0.1:0` rồi đọc cổng từ `$binding.LocalEndpoint`. Khi MySQL báo sẵn sàng, script kiểm tra listener bằng `Get-NetTCPConnection` và đối chiếu PID với tiến trình MySQL mới hoặc tiến trình con của nó. Dùng cổng trong dòng `MySQL 8.4 at 127.0.0.1:<port>` của **lần chạy hiện tại**. Nếu cần kiểm tra trong lúc chạy, đặt `$port` theo giá trị vừa in trong PowerShell khác rồi dùng lệnh sau.
+
+~~~powershell
+Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
+    Select-Object LocalAddress, LocalPort, OwningProcess
+~~~
+
+4. Script chạy `contextLoads` trước. Khi đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
+
+<details>
+<summary>PowerShell để khởi tạo và kiểm thử</summary>
+
+~~~powershell
+param(
+    [string]$Worktree = (Get-Location).Path,
+    [string]$MysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin',
+    [string]$JdkHome = $env:JAVA_HOME
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$mysql = Join-Path $mysqlBin 'mysql.exe'
+$mysqld = Join-Path $mysqlBin 'mysqld.exe'
+$mysqladmin = Join-Path $mysqlBin 'mysqladmin.exe'
+$null = Get-Item -LiteralPath $mysql, $mysqld, $mysqladmin, (Join-Path $JdkHome 'bin/java.exe'), (Join-Path $worktree 'backend/mvnw.cmd')
+$suffix = [guid]::NewGuid().ToString('N').Substring(0, 12)
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) "bluemoon-be1-$suffix"
+$db = "bluemoonbe1test$suffix"
+$appUser = "bluemoonbe1$suffix"
+if (Test-Path -LiteralPath $testRoot) { throw 'The test data directory already exists.' }
+
+$binding = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$binding.Start()
+try { $port = ([Net.IPEndPoint]$binding.LocalEndpoint).Port } finally { $binding.Stop() }
+if ($port -eq 3306) { throw 'The test server requires a different port.' }
+
+$schema = [IO.File]::ReadAllText((Join-Path $worktree 'database/schema.sql'))
+$createPattern = '(?im)^CREATE DATABASE IF NOT EXISTS bluemoon_db\b'
+$usePattern = '(?im)^USE bluemoon_db;[ \t]*\r?$'
+if ([regex]::Matches($schema, $createPattern).Count -ne 1 -or [regex]::Matches($schema, $usePattern).Count -ne 1) {
+    throw 'Unexpected database declarations in schema.sql.'
+}
+$testSchema = [regex]::Replace($schema, $createPattern, "CREATE DATABASE $db")
+$testSchema = [regex]::Replace($testSchema, $usePattern, "USE $db;")
+if ($testSchema -match '(?i)\bbluemoon_db\b') { throw 'Unexpected reference to the original database.' }
+
+$null = New-Item -ItemType Directory -Path $testRoot
+$data = Join-Path $testRoot 'data'
+$initLog = Join-Path $testRoot 'mysql-init.log'
+$serverLog = Join-Path $testRoot 'mysql-server.log'
+$server = $null
+$rootPassword = $null
+$originalMavenEnv = @{
+    JAVA_HOME = $env:JAVA_HOME
+    MYSQL_PWD = $env:MYSQL_PWD
+    SPRING_DATASOURCE_URL = $env:SPRING_DATASOURCE_URL
+    SPRING_DATASOURCE_USERNAME = $env:SPRING_DATASOURCE_USERNAME
+    SPRING_DATASOURCE_PASSWORD = $env:SPRING_DATASOURCE_PASSWORD
+}
+$client = @('--no-defaults', '--protocol=TCP', '--host=127.0.0.1', "--port=$port", '--connect-timeout=4', '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names')
+
+function Read-GeneratedPassword([string[]]$rows, [string]$user) {
+    foreach ($row in $rows) {
+        $fields = $row -split [char]9
+        if ($fields.Length -ge 3 -and $fields[0] -ceq $user) { return $fields[2] }
+    }
+    throw 'MySQL did not return a generated password.'
+}
+
+function Invoke-MavenTest([string]$name, [string[]]$arguments) {
+    $logPath = Join-Path $testRoot "$name.log"
+    $output = & .\mvnw.cmd --batch-mode --no-transfer-progress clean @arguments test 2>&1
+    $testExit = $LASTEXITCODE
+    $output | ForEach-Object { $_.ToString() } | Set-Content -LiteralPath $logPath -Encoding utf8
+    Write-Host "$name (exit $testExit)"
+    $output | ForEach-Object { $_.ToString() } |
+        Where-Object { $_ -match 'Tests run:|BUILD (SUCCESS|FAILURE)|Caused by:|HikariPool-1.*(Added|Start completed)|Database version|^\[ERROR\] Failed to' } |
+        Select-Object -Unique | Write-Host
+    if ($testExit -ne 0) { throw "Maven failed for $name. See $logPath." }
+}
+
+try {
+    & $mysqld --no-defaults --initialize "--datadir=$data" "--log-error=$initLog"
+    if ($LASTEXITCODE -ne 0) { throw "Isolated MySQL initialization failed. See $initLog." }
+    $rootMatch = [regex]::Match([IO.File]::ReadAllText($initLog), 'temporary password is generated for root@localhost:\s*(?<pwd>[^\r\n]+)')
+    if (!$rootMatch.Success) { throw 'The isolated server did not generate a temporary root credential.' }
+    $rootPassword = $rootMatch.Groups['pwd'].Value.Trim()
+
+    $serverArgs = @(
+        '--no-defaults', ('--datadir="{0}"' -f $data), ('--log-error="{0}"' -f $serverLog),
+        '--bind-address=127.0.0.1', "--port=$port", '--mysqlx=OFF', '--skip-log-bin'
+    )
+    $server = Start-Process -FilePath $mysqld -ArgumentList $serverArgs -WindowStyle Hidden -PassThru
+    $ready = $false
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline) {
+        $server.Refresh()
+        if ($server.HasExited) { throw "Isolated MySQL exited during startup. See $serverLog." }
+        if ((Test-Path -LiteralPath $serverLog) -and (Select-String -LiteralPath $serverLog -SimpleMatch 'ready for connections.' -Quiet)) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    if (!$ready) { throw "Isolated MySQL did not become ready. See $serverLog." }
+    $listener = Get-NetTCPConnection -State Listen -LocalPort $port -LocalAddress 127.0.0.1 -ErrorAction Stop
+    $listenerProcess = Get-CimInstance Win32_Process -Filter "ProcessId=$($listener.OwningProcess)"
+    if (!$listenerProcess -or $listenerProcess.ExecutablePath -ne $mysqld -or
+        !$listenerProcess.CommandLine.Contains($data) -or
+        ($listenerProcess.ProcessId -ne $server.Id -and $listenerProcess.ParentProcessId -ne $server.Id)) {
+        throw 'The listener does not belong to the isolated test process or its child.'
+    }
+
+    $env:MYSQL_PWD = $rootPassword
+    $rootResult = & $mysql @client --user=root --connect-expired-password "--execute=ALTER USER 'root'@'localhost' IDENTIFIED BY RANDOM PASSWORD;"
+    if ($LASTEXITCODE -ne 0) { throw 'Rotating the isolated root credential failed.' }
+    $rootPassword = Read-GeneratedPassword $rootResult 'root'
+    Remove-Item -LiteralPath $initLog
+    $env:MYSQL_PWD = $rootPassword
+
+    $null = & $mysql @client --user=root "--execute=$testSchema"
+    if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated schema failed.' }
+    $appSql = "CREATE USER '$appUser'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD; GRANT SELECT ON $db.* TO '$appUser'@'127.0.0.1';"
+    $appResult = & $mysql @client --user=root "--execute=$appSql"
+    if ($LASTEXITCODE -ne 0) { throw 'Creating the isolated test account failed.' }
+    $appPassword = Read-GeneratedPassword $appResult $appUser
+
+    $env:MYSQL_PWD = $appPassword
+    $tableCount = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();'
+    if ($LASTEXITCODE -ne 0 -or $tableCount -ne '9') { throw 'The application account could not see all nine test tables.' }
+    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, no seed. Logs: $testRoot"
+
+    $env:MYSQL_PWD = $null
+    $env:SPRING_DATASOURCE_URL = ('jdbc:mysql://127.0.0.1:{0}/{1}?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true' -f $port, $db)
+    $env:SPRING_DATASOURCE_USERNAME = $appUser
+    $env:SPRING_DATASOURCE_PASSWORD = $appPassword
+    $env:JAVA_HOME = $JdkHome
+    Push-Location (Join-Path $worktree 'backend')
+    try {
+        Invoke-MavenTest 'contextLoads' @('-Dtest=BackendApplicationTests#contextLoads')
+        Invoke-MavenTest 'suite' @()
+    } finally {
+        Pop-Location
+    }
+} finally {
+    if ($null -ne $server -and !$server.HasExited) {
+        $env:MYSQL_PWD = $rootPassword
+        & $mysqladmin --no-defaults --protocol=TCP --host=127.0.0.1 "--port=$port" --connect-timeout=4 --user=root shutdown
+        if (!$server.WaitForExit(5000)) {
+            $ownProcesses = Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" |
+                Where-Object { $_.ExecutablePath -eq $mysqld -and $_.CommandLine -and $_.CommandLine.Contains($data) }
+            $ownProcesses | Sort-Object { $_.ProcessId -eq $server.Id } | ForEach-Object {
+                Stop-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+            }
+            $null = $server.WaitForExit(5000)
+        }
+        Write-Host 'Isolated MySQL stopped.'
+    }
+    foreach ($name in $originalMavenEnv.Keys) {
+        [Environment]::SetEnvironmentVariable($name, $originalMavenEnv[$name], 'Process')
+    }
+}
+~~~
+
+</details>
+
+### Quyền database cho PR tính năng
+
+Prompt 1 đã chạy với `SELECT`. Các test nghiệp vụ ghi trong PR sau phải dùng tài khoản có quyền ghi trên **database test riêng**. Cấp `INSERT` và `UPDATE` theo các thao tác mà ca kiểm thử thực hiện, và chỉ cấp `DELETE` khi test có bước dọn dữ liệu cần quyền đó. Tạo schema bằng tài khoản thiết lập riêng. Các quyền này phục vụ kiểm thử database. Quyền gọi API theo vai trò vẫn được quyết định ở D2.
+
+## 7. Mô tả PR đề xuất
 
 **Tiêu đề** `feat(be1): define account and residency API contracts`
 
 - **Base** `develop`
 - **Head** `feat/be1-contracts`
-- **Người cần review** BE2, BE3 và FE. Gán tài khoản GitHub tương ứng khi mở PR.
+- **Người cần review** BE2, BE3 và FE
 
-- Đối chiếu luồng 1–2 với khung Spring Boot, JWT và schema MySQL. Bổ sung ma trận route, DTO, quyền và lỗi cùng JSON cho FE mock.
-- Thêm DTO Java 21 để kiểm tra deserialize, validation và serialize. Chữ ký controller/service và route duyệt dùng để review.
-- Nhờ BE2 review dữ liệu căn theo kỳ và D4, BE3 review D3 và dữ liệu tổng hợp, FE review JSON, phân trang, đăng ký và lỗi. Cả nhóm xác nhận D1–D2 trước khi mở route.
-- ContextLoads đạt 1/1 và suite Maven đạt 7/7 với MySQL 8.4.13 biệt lập. Lệnh thực chạy và cấu hình kiểm thử nằm trong mục Kiểm thử MySQL.
+### Nội dung thay đổi
+
+- Đối chiếu luồng tài khoản và cư trú với Spring Boot, JWT, schema MySQL và chuẩn lỗi trong repo. Bổ sung ma trận route, DTO, service, quyền, lỗi và bên dùng cùng JSON để FE mock.
+- Thêm 16 DTO Java 21 và 6 test cho deserialize, validation và serialize. Bảng phạm vi liệt kê các DTO có mã và các chữ ký controller/service thiết kế. `GET /api/apartments` chờ D2 chốt quyền đọc danh sách căn.
+- Bổ sung cách tạo MySQL test trên Windows và chạy từ đầu bằng Maven Wrapper. PR sau có test ghi sẽ dùng tài khoản có quyền ghi phù hợp trên database test riêng.
+
+### Kiểm thử
+
+- `BackendApplicationTests.contextLoads` đạt **1/1**. Toàn bộ suite đạt **7/7**, với 0 lỗi và 0 test bị bỏ qua.
+- MySQL 8.4.13 biệt lập, chín bảng từ schema và không nạp seed. Lệnh đã chạy và cách lấy cổng động nằm ở mục 5–6 của tài liệu bàn giao.
+
+### Nội dung cần review
+
+- **BE2** xác nhận dữ liệu căn hộ và diện tích theo kỳ, cùng quy tắc xác định căn thuộc diện thu ở D4.
+- **BE3** xác nhận biến động cư trú ở D3 và dữ liệu cần cho tổng hợp.
+- **FE** review payload mock, phân trang, lỗi và luồng đăng ký. Cả nhóm xác nhận D1–D2 trước khi mở các route tương ứng.
