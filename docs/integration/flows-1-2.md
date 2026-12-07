@@ -178,7 +178,20 @@ Các ca nghiệm thu của PR tính năng gồm đăng ký rồi xác thực đ�
 | PR / nhánh | Đã chạy được | Việc còn mở | Lệnh kiểm tra thực chạy và kết quả |
 |---|---|---|---|
 | Khởi tạo bàn giao | Bản dự thảo luồng 1–2 | Đối chiếu repo | Chưa kiểm thử |
-| `feat/be1-contracts` → `develop` | 16 DTO Java được biên dịch và dùng trong `Be1DtoTests`. Mock JSON dành cho FE. | D1–D4. Các lớp controller/service trong ma trận mới có chữ ký đề xuất. Chờ D2 trước khi mở GET danh sách căn. | `./mvnw.cmd --batch-mode --no-transfer-progress -Dtest=Be1DtoTests test` đạt 6/6. `./mvnw.cmd --batch-mode --no-transfer-progress test` đạt 6 test DTO và lỗi ở `BackendApplicationTests.contextLoads` vì MySQL tại `localhost:3306` từ chối kết nối. Cả hai lần dùng JDK 25.0.3 trên máy, biên dịch theo `release 21`. Lần thử với JDK mặc định lỗi `release version 21 not supported`. Lần biên dịch đầu với JDK 25 phát hiện thiếu kiểu generic của `PageResponse`, đã sửa và kiểm thử lại. |
+| `feat/be1-contracts` → `develop` | 16 DTO Java được biên dịch và dùng trong `Be1DtoTests`. Mock JSON dành cho FE. | D1–D4. Các lớp controller/service trong ma trận mới có chữ ký đề xuất. Chờ D2 trước khi mở GET danh sách căn. | `./mvnw.cmd --batch-mode --no-transfer-progress -Dtest=Be1DtoTests test` đạt 6/6. `./mvnw.cmd --batch-mode --no-transfer-progress test` đạt 6 test DTO và lỗi ở `BackendApplicationTests.contextLoads` vì MySQL tại `localhost:3306` từ chối kết nối. Cả hai lần dùng JDK 25.0.3 trên máy, biên dịch theo `release 21`. Lần thử với JDK mặc định lỗi `release version 21 not supported`. Lần biên dịch đầu với JDK 25 phát hiện thiếu kiểu generic của `PageResponse`, đã sửa và kiểm thử lại. Chạy lại ngày 08/12 với MySQL biệt lập: contextLoads đạt 1/1, toàn bộ suite đạt 7/7. |
+
+### Kiểm thử MySQL ngày 08/12/2026
+
+- MySQL 8.4 của máy đã nghe cổng `3306`, nhưng tài khoản cấu hình sẵn trong repo nhận lỗi `1045 Access denied`. Phiên test dùng MySQL 8.4.13 riêng trên `127.0.0.1:58370`, khởi tạo bằng `mysqld --no-defaults --initialize` với thư mục dữ liệu mới ngoài repo. Database `bluemoonbe1test94d142db9ad0` có tài khoản ứng dụng riêng với quyền `SELECT` trên database đó.
+- [schema.sql](../../database/schema.sql) có `CREATE DATABASE IF NOT EXISTS bluemoon_db` và `USE bluemoon_db`. [seed_data.sql](../../database/seed_data.sql) cũng dùng `USE bluemoon_db` rồi chèn dữ liệu mẫu. Hai script không có lệnh `DROP`. Chỉ nạp bản schema trong bộ nhớ đã đổi cả hai tên đích sang database test. Test khởi động và test DTO đều chạy được với chín bảng rỗng. Instance 3306 và dữ liệu có sẵn được giữ nguyên.
+- Phiên PowerShell dùng JDK 25.0.3 với Maven biên dịch theo `release 21`. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` và `SPRING_DATASOURCE_PASSWORD` có hiệu lực trong phiên chạy. URL JDBC chọn địa chỉ và tên database test. MySQL sinh mật khẩu cho tài khoản test và script giữ mật khẩu trong bộ nhớ. `application.properties` giữ nguyên và không đọc `DB_PASSWORD`.
+
+| Lệnh đã chạy từ `backend` | Kết quả |
+|---|---|
+| `.\mvnw.cmd --batch-mode --no-transfer-progress --offline '-Dtest=BackendApplicationTests#contextLoads' test` | `BUILD SUCCESS`, 1/1 đạt. Hikari kết nối MySQL 8.4.13. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress --offline test` | `BUILD SUCCESS`, 7/7 đạt gồm 1 test khởi động và 6 test DTO. 0 lỗi, 0 test bị bỏ qua. |
+
+MySQL test đã được dừng sau khi chạy. GET danh sách căn hộ vẫn chờ D2.
 
 ## 6. Mô tả PR đề xuất
 
@@ -191,4 +204,4 @@ Các ca nghiệm thu của PR tính năng gồm đăng ký rồi xác thực đ�
 - Đối chiếu luồng 1–2 với khung Spring Boot, JWT và schema MySQL. Bổ sung ma trận route, DTO, quyền và lỗi cùng JSON cho FE mock.
 - Thêm DTO Java 21 để kiểm tra deserialize, validation và serialize. Chữ ký controller/service và route duyệt dùng để review.
 - Nhờ BE2 review dữ liệu căn theo kỳ và D4, BE3 review D3 và dữ liệu tổng hợp, FE review JSON, phân trang, đăng ký và lỗi. Cả nhóm xác nhận D1–D2 trước khi mở route.
-- Kết quả kiểm tra ghi trong dòng `feat/be1-contracts` của bảng bàn giao ở trên.
+- ContextLoads đạt 1/1 và suite Maven đạt 7/7 với MySQL 8.4.13 biệt lập. Lệnh thực chạy và cấu hình kiểm thử nằm trong mục Kiểm thử MySQL.
