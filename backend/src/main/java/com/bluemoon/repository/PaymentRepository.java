@@ -46,4 +46,14 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
      * @return a list of payments with the given status
      */
     List<Payment> findByStatus(String status);
+
+    //Additional function
+    // Check if an apartment already has a generated payment record in this campaign (prevents duplicates on repeated clicks)
+    boolean existsByApartmentIdAndCampaignId(Long apartmentId, Long campaignId);
+
+    // Check if a campaign already has any generated debts or payment transactions (prevents accidental deletion of active campaigns)
+    boolean existsByCampaignId(Long campaignId);
+
+    // Filter apartment payment records within a campaign by payment status (CHUA_NOP, NOP_MOT_PHAN, DA_NOP)
+    List<Payment> findByCampaignIdAndStatus(Long campaignId, String status);
 }

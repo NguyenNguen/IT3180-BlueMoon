@@ -20,7 +20,7 @@ public interface FeeCampaignRepository extends JpaRepository<FeeCampaign, Long> 
      * @param billingYear  the billing year (e.g., 2026)
      * @return a list of fee campaigns for the specified period
      */
-    List<FeeCampaign> findByBillingMonthAndBillingYear(Integer billingMonth, Integer billingYear);
+    List<FeeCampaign> findByBillingYearAndBillingMonth(Integer billingYear, Integer billingMonth);
 
     /**
      * Retrieves all fee campaigns associated with a specific fee type.

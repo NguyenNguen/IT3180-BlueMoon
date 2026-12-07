@@ -46,4 +46,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
      * @return a list of matching vehicles
      */
     List<Vehicle> findByApartmentIdAndStatus(Long apartmentId, String status);
+
+    // Additional function
+    // Count active vehicles ('ACTIVE') by type ('XE_MAY' or 'O_TO') for a given apartment to automatically calculate monthly parking fees
+    long countByApartmentIdAndVehicleTypeAndStatus(Long apartmentId, String vehicleType, String status);
 }

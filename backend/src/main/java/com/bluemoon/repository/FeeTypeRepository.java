@@ -27,4 +27,8 @@ public interface FeeTypeRepository extends JpaRepository<FeeType, Long> {
      * @return a list of active fee types
      */
     List<FeeType> findByIsActiveTrue();
+
+    // Additional function
+    // Check if a fee type name already exists (case-insensitive) before creating a new one to prevent duplicates
+    boolean existsByNameIgnoreCase(String name);
 }
