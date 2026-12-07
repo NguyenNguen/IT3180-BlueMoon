@@ -252,7 +252,8 @@ param(
     [string]$JdkHome = $env:JAVA_HOME,
     [switch]$AccountFlows,
     [switch]$ResidenceFlows,
-    [switch]$ResidencyEvents
+    [switch]$ResidencyEvents,
+    [switch]$IntegrationChecks
 )
 
 $ErrorActionPreference = 'Stop'
@@ -265,6 +266,8 @@ $suffix = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) "bluemoon-be1-$suffix"
 $db = "bluemoonbe1test$suffix"
 $appUser = "bluemoonbe1$suffix"
+$freshDb = "${db}fresh"
+if ($IntegrationChecks -and !$ResidencyEvents) { throw '-IntegrationChecks requires -ResidencyEvents.' }
 if (Test-Path -LiteralPath $testRoot) { throw 'The test data directory already exists.' }
 
 $binding = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
@@ -297,6 +300,8 @@ $originalMavenEnv = @{
     BE1_ACCOUNT_TEST_DB = $env:BE1_ACCOUNT_TEST_DB
     BE1_RESIDENCE_TEST_DB = $env:BE1_RESIDENCE_TEST_DB
     BE1_EVENT_TEST_DB = $env:BE1_EVENT_TEST_DB
+    BE1_FRESH_TEST_DB = $env:BE1_FRESH_TEST_DB
+    BE1_FRESH_TEST_URL = $env:BE1_FRESH_TEST_URL
 }
 $client = @('--no-defaults', '--protocol=TCP', '--host=127.0.0.1', "--port=$port", '--connect-timeout=4', '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names')
 
@@ -384,6 +389,16 @@ try {
         $appSql += " GRANT INSERT, UPDATE ON $db.apartments TO '$appUser'@'127.0.0.1';"
         $appSql += " GRANT INSERT, UPDATE ON $db.residents TO '$appUser'@'127.0.0.1';"
     }
+    if ($IntegrationChecks) {
+        $freshSchema = $testSchema.Replace("CREATE DATABASE $db", "CREATE DATABASE $freshDb").Replace("USE $db;", "USE $freshDb;")
+        $null = & $mysql @client --user=root "--execute=$freshSchema"
+        if ($LASTEXITCODE -ne 0) { throw 'Importing the fresh baseline schema failed.' }
+        $migration | & $mysql @client --user=root "--database=$freshDb"
+        if ($LASTEXITCODE -ne 0) { throw 'Migrating the fresh database failed.' }
+        $appSql += " GRANT SELECT ON $freshDb.* TO '$appUser'@'127.0.0.1';"
+        $appSql += " GRANT INSERT ON $freshDb.users TO '$appUser'@'127.0.0.1';"
+        $appSql += " GRANT INSERT ON $freshDb.apartments TO '$appUser'@'127.0.0.1';"
+    }
     $appResult = & $mysql @client --user=root "--execute=$appSql"
     if ($LASTEXITCODE -ne 0) { throw 'Creating the isolated test account failed.' }
     $appPassword = Read-GeneratedPassword $appResult $appUser
@@ -404,12 +419,16 @@ try {
 
     $env:MYSQL_PWD = $null
     $env:SPRING_DATASOURCE_URL = ('jdbc:mysql://127.0.0.1:{0}/{1}?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true' -f $port, $db)
+    $env:BE1_FRESH_TEST_DB = if ($IntegrationChecks) { $freshDb }
+    $env:BE1_FRESH_TEST_URL = if ($IntegrationChecks) { $env:SPRING_DATASOURCE_URL.Replace("/$db"+'?', "/$freshDb"+'?') }
     $env:SPRING_DATASOURCE_USERNAME = $appUser
     $env:SPRING_DATASOURCE_PASSWORD = $appPassword
     $env:JAVA_HOME = $JdkHome
     Push-Location (Join-Path $worktree 'backend')
     try {
-        if ($ResidencyEvents) {
+        if ($IntegrationChecks) {
+            Invoke-MavenTest 'integration-http' @('-Dtest=AccountAccessTests')
+        } elseif ($ResidencyEvents) {
             Invoke-MavenTest 'residency-events' @('-Dtest=AccountAccessTests')
         } elseif ($ResidenceFlows) {
             Invoke-MavenTest 'apartment-resident-flows' @('-Dtest=ApartmentResidentTests')
@@ -646,3 +665,74 @@ Phần tử danh sách cho fixture căn 1002 là `{"id":42,"apartmentCode":"1002
 - Chạy script mục 6 với `-AccountFlows -ResidenceFlows -ResidencyEvents`. Ca tập trung là `AccountAccessTests`, sau đó chạy lại toàn suite với migration đã áp dụng trên database riêng.
 
 Commit triển khai đã kiểm thử: 074f576.
+
+## 12. Prompt 5 | Nghiệm thu luồng 1–2
+
+### Commit, base review và PR
+
+Head đầu vào `be7632a` trên `feat/be1-d1-d2`, với phần API tại `074f576`. Tại thời điểm kiểm tra ngày 08/12/2026, GitHub REST API trả 0 PR của repository ở mọi trạng thái và `git ls-remote` chỉ thấy `develop` ở `9b4c912` trong các ref đã kiểm tra. Chưa có số PR hoặc base PR từ xa. Base review dự kiến của `test/be1-integration` là `feat/be1-d1-d2` để chỉ hiện thay đổi nghiệm thu. Nhánh D1/D2 lấy `56e8eef` của `feat/be1-residency-events`. Các quan hệ phụ thuộc trước đó ghi ở mục 8–11.
+
+### Đối chiếu ma trận với route thật
+
+`SecurityConfig` mở ẩn danh đúng hai thao tác POST dưới đây. Các route còn lại yêu cầu JWT, và controller nghiệp vụ áp dụng quyền theo vai trò. Thiếu token trên route bảo vệ trả 401. Với request hợp lệ đã xác thực nhưng sai quyền, các route có phân vai trả 403.
+
+| HTTP | Quyền và hợp đồng thực tế | Ca kiểm chứng |
+|---|---|---|
+| POST `/api/auth/register` | Ẩn danh, 202 với `username`. Backend ghi chờ duyệt, bỏ qua vai trò và trạng thái do client gửi. 400 input sai, 409 username trùng. | `AccountAccessTests`. |
+| POST `/api/auth/login` | Ẩn danh, 200 với `token`, 400 lỗi đầu vào, 401 khi sai thông tin, chờ duyệt hoặc bị khóa. | `AccountFlowTests`, `AccountAccessTests`, `FreshDatabaseIntegrationTests`. |
+| GET/PATCH `/api/auth/me` | JWT chính chủ, 200 với `id`, `username`, `fullName`, `email`, `phone`. PATCH nhận ba trường thông tin liên hệ trong DTO, 400 dữ liệu sai, 409 email trùng. 404 nếu hồ sơ biến mất trước khi service đọc. | `AccountFlowTests`. |
+| POST `/api/auth/me/change-password` | JWT chính chủ và mật khẩu hiện tại. 204 body rỗng, 400 lỗi DTO hoặc vượt giới hạn BCrypt, 401 khi mật khẩu hiện tại sai, 404 nếu hồ sơ biến mất. | `AccountFlowTests`. |
+| GET `/api/admin/users/pending` | ADMIN, 200. Trang chứa `id`, `username`, `fullName` của từng tài khoản. 400 khi tham số trang không hợp lệ. | `AccountAccessTests`, `FreshDatabaseIntegrationTests`. |
+| POST `/api/admin/users/{id}/approval`, POST `/api/admin/users/{id}/lock` | ADMIN, 204. Duyệt nhận `role` thuộc enum duy nhất và kích hoạt trong cùng giao dịch. Khóa giữ vai trò và từ chối JWT cũ ở request kế tiếp. 400 đầu vào sai, 404 không có tài khoản, 409 sai trạng thái. | `AccountAccessTests`. |
+| GET `/api/apartments` | ACCOUNTANT, 200 với projection ba trường và metadata phân trang. Lọc theo toàn mã, 400 tham số không hợp lệ. | `AccountAccessTests`, `FreshDatabaseIntegrationTests`. |
+| GET `/api/residents?apartmentId={id}`, GET `/api/residents/{id}` | MANAGER, 200 với DTO cư dân cơ bản gồm `id`, `apartmentId`, `fullName`, `dateOfBirth`. 400 tham số sai, 404 thiếu căn/cư dân. | `AccountAccessTests`. |
+| PATCH `/api/residents/{id}` | MANAGER, 200. Nhận tên và ngày sinh, 400 cho dữ liệu không hợp lệ hoặc gửi CCCD, 404 thiếu hồ sơ. | `AccountAccessTests`. |
+| POST `/api/residents/{id}/residency-events` | MANAGER, 201 với log tạm vắng/quay về. 400 loại hoặc ngày sai, 404 thiếu cư dân, 409 xung đột như quay về lần nữa. | `AccountAccessTests`, `ResidencyEventTests`. |
+
+Quyền tạo/sửa căn, xem chi tiết căn riêng qua HTTP, tạo cư dân, đọc đầy đủ CCCD, đọc toàn bộ lịch sử và kiêm nhiệm vẫn chờ. POST tạo căn và tạo cư dân trả 405 cho request đã xác thực vì path chỉ mở GET tương ứng. GET toàn bộ lịch sử trả 405 trên path đã có POST biến động. Chuyển căn, chuyển đi, khai tử và quy tắc thu phí căn trống còn mở.
+
+### Payload và tầng nghiệm thu
+
+Đã kiểm thử HTTP, chờ FE tích hợp. Request TCP loopback `GET /api/apartments?apartmentCode=1002&page=0&size=20` với JWT kế toán trả 200 và đúng ba khóa mỗi bản ghi.
+
+~~~json
+{"items":[{"id":42,"apartmentCode":"1002","areaM2":70.50}],"page":0,"size":20,"totalElements":1}
+~~~
+
+BE2 dùng cùng projection `ApartmentSummary`, có thể gọi `ApartmentService.getSummary(id)` trong backend. BE3 xem số thuộc căn, có mặt và tạm vắng theo đúng thứ tự trong bảng mục 10. Kịch bản tích hợp đăng nhập bằng HTTP, tạo căn và hai cư dân bằng service, đọc/sửa cư dân bằng HTTP, ghi đi ngày 10 và quay về ngày 15 bằng HTTP. Sau đó `ResidencyEventService` đọc lịch sử theo thứ tự quay về rồi tạm vắng và kiểm chứng lại ngày 12 là `(2, 1, 1)`, ngày 15 là `(2, 2, 0)`. Ngày dự kiến về là 11 và không làm giảm thời gian vắng. Đây là kết quả service cho lịch sử và tổng hợp. FE chưa nối vào luồng nghiệm thu.
+
+### Nâng cấp, bootstrap và nhận diện dữ liệu cũ
+
+Đã thử hai đường nâng cấp trên MySQL test. DB trống được nạp `schema.sql`, sau đó áp dụng `001_residency_absences.sql` rồi khởi động backend với profile `dev-bootstrap`. Test sinh mật khẩu trong tiến trình, dùng cùng hai khóa cấu hình mô tả ở mục 11 và đăng nhập qua HTTP vào tài khoản ADMIN vừa tạo. DB phiên bản trước được nạp schema và seed trước migration. Test giữ nguyên log tạm vắng cũ của cư dân seed và xác nhận service báo xung đột khi cố tổng hợp hiện diện từ dữ liệu chưa xác minh.
+
+Chạy migration một lần bằng tài khoản nâng cấp schema trên DB đích trước khi bật chức năng cư trú. Migration giữ `end_date` gốc và thêm `QUAY_VE`, index lịch sử cùng bảng liên kết. Khi rà soát dữ liệu, log `TAM_VANG` không có dòng `residency_absences` là đợt legacy chưa được đối soát. Dòng liên kết có `return_log_id IS NULL` là đợt đang mở trong mô hình mới. Chỉ `start_date` của log quay về được liên kết xác nhận ngày thực tế. Có thể tìm hai nhóm bằng truy vấn chỉ đọc:
+
+~~~sql
+SELECT l.id, l.resident_id, l.start_date, l.end_date,
+       CASE WHEN a.departure_log_id IS NULL THEN 'LEGACY_UNVERIFIED'
+            ELSE 'OPEN_CONFIRMED_DEPARTURE' END AS review_status
+FROM residency_logs l
+LEFT JOIN residency_absences a ON a.departure_log_id = l.id
+WHERE l.change_type = 'TAM_VANG' AND a.return_log_id IS NULL
+ORDER BY l.resident_id, l.start_date, l.id;
+~~~
+
+Rà soát thêm cư dân có `residency_status='TAM_VANG'` và không có log. Xác minh loại cư trú và ngày về thực tế trước khi chuyển đổi. Không dùng `end_date` cũ làm bằng chứng đã quay về.
+
+### Nội dung PR đề xuất
+
+**Tiêu đề** `test(be1): verify approved account and residence flows`
+
+**Mục tiêu và phạm vi** Nghiệm thu các API đã mở theo D1/D2, nối ca HTTP ghi biến động với kết quả đọc ở tầng service, kiểm tra bootstrap admin và hai đường nâng cấp migration. Thay đổi chỉ ở test và tài liệu bàn giao. Base review cục bộ đề xuất là `feat/be1-d1-d2`.
+
+**Cách kiểm tra** Sao chép script mục 6 rồi chạy với `-AccountFlows -ResidenceFlows -ResidencyEvents -IntegrationChecks`. Script chạy Maven Wrapper trên DB có seed cũ và DB không seed, cả hai được áp dụng migration trên instance riêng. Mục kết quả bên dưới ghi các lượt đã chạy.
+
+**Ảnh hưởng** FE dùng payload ba trường đã đối chiếu qua HTTP và còn cần nối giao diện. BE2 tiếp tục dùng tóm tắt căn ba trường và quyết định D4 theo kỳ. BE3 dùng kết quả hiện diện theo ngày, kiểm tra dữ liệu legacy trước khi đưa vào tổng hợp. BE1 giữ route chưa được duyệt ở trạng thái chờ.
+
+**Revert** Revert commit nghiệm thu để bỏ phần test và hướng dẫn của PR này. PR không thêm thay đổi schema hay runtime mới. Nếu rollback phần ứng dụng ở chuỗi PR trước, giữ migration đã áp dụng và dữ liệu cư trú đã ghi. Không xóa bảng liên kết hoặc loại `QUAY_VE` như một phần revert PR nghiệm thu.
+
+### Kết quả thực chạy ngày 08/12/2026
+
+- `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountAccessTests' test` đạt **3/3** trên DB nâng cấp từ schema và seed trước migration.
+- `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` đạt **36/36**, không lỗi và không bỏ qua ca nào. Gồm test khởi động DB mới, profile bootstrap và HTTP qua TCP loopback. Cả hai lượt dùng JDK 25.0.3 biên dịch theo release 21, MySQL 8.4.13 biệt lập đã dừng.
+- Không chạy E2E trên FE. Đã test HTTP, chờ tích hợp FE. Các thao tác chưa được duyệt giữ nguyên trạng thái chờ trong ma trận. Kết quả không xác nhận toàn bộ nghiệp vụ luồng 1–2 đã hoàn tất.
