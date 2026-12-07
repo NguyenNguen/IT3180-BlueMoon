@@ -79,7 +79,7 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 
 ### Tài khoản
 
-`POST /api/auth/register` theo phương án chờ duyệt. Request rồi đến response 202.
+**Đăng ký đang chờ D1/D2.** Hai JSON dưới đây minh họa đề xuất chờ duyệt và phản hồi 202 cho FE. `POST /api/auth/register` hiện chưa có handler.
 
 ~~~json
 {"username":"staff-mock","password":"<mật-khẩu-do-người-dùng-nhập>","fullName":"Cán bộ mẫu"}
@@ -89,7 +89,7 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 {"username":"staff-mock"}
 ~~~
 
-`POST /api/auth/login`. Request rồi đến response 200. FE chỉ dùng token thực từ API sau khi có PR tính năng.
+`POST /api/auth/login` là route tài khoản duy nhất cho phép gọi ẩn danh. Ví dụ dưới đây minh họa request và phản hồi 200. FE dùng token thực trong header `Authorization: Bearer <token>` cho các thao tác hồ sơ.
 
 ~~~json
 {"username":"staff-mock","password":"<mật-khẩu-do-người-dùng-nhập>"}
@@ -99,7 +99,7 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 {"token":"<jwt-mock>"}
 ~~~
 
-`PATCH /api/auth/me` với request bên dưới. Cả GET và PATCH trả 200 với cấu trúc hồ sơ sau.
+`GET /api/auth/me` và `PATCH /api/auth/me` trả 200 với cùng cấu trúc hồ sơ. Ví dụ lần lượt là body PATCH và response. JWT xác định tài khoản cần đọc hoặc sửa.
 
 ~~~json
 {"fullName":"Cán bộ mẫu","email":"staff@example.invalid"}
@@ -109,7 +109,7 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 {"id":7,"username":"staff-mock","fullName":"Cán bộ mẫu","email":"staff@example.invalid","phone":null}
 ~~~
 
-`POST /api/auth/me/change-password` trả 204 và body rỗng khi thành công.
+`POST /api/auth/me/change-password` yêu cầu Bearer JWT và trả 204 với body rỗng khi thành công.
 
 ~~~json
 {"currentPassword":"<mật-khẩu-hiện-tại>","newPassword":"<mật-khẩu-mới>"}
@@ -165,6 +165,12 @@ Response 201 hoặc payload một mục trong `GET /api/residents?apartmentId=42
 
 ~~~json
 {"timestamp":"2026-12-07 09:30:00","status":401,"error":"Chưa xác thực","message":"Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.","path":"/api/auth/me"}
+~~~
+
+409 khi PATCH hồ sơ bằng email đã thuộc tài khoản khác.
+
+~~~json
+{"timestamp":"2026-12-08 00:40:00","status":409,"error":"Dữ liệu bị trùng lặp","message":"Email đã được sử dụng.","path":"/api/auth/me"}
 ~~~
 
 404 khi tạo cư dân với id căn chưa có.
@@ -450,14 +456,20 @@ Prompt 1 đã chạy với `SELECT`. Các test nghiệp vụ ghi trong PR sau ph
 
 **PR 2 phụ thuộc PR 1.** Base tạm của PR 2 là `feat/be1-contracts`, head là `feat/be1-accounts`. Nhánh được tách tại `86d7a3b`, sau commit DTO `497191b` và commit chốt bàn giao. Khi PR 1 vào `develop`, đồng bộ nhánh tài khoản với `develop` và chuyển base PR 2 sang `develop`.
 
-| API | Kết quả và điều kiện |
+| API | Trạng thái và hợp đồng hiện tại |
 |---|---|
-| `POST /api/auth/login` | 200 với `LoginResponse` chứa `token` cho tài khoản có `is_active=true` và đúng mật khẩu. Username sai, mật khẩu sai và tài khoản chưa hoạt động nhận cùng phản hồi 401. |
-| `GET /api/auth/me` | 200 với `ProfileResponse` của tài khoản trong Bearer JWT. |
-| `PATCH /api/auth/me` | 200 với hồ sơ đã lưu. Chỉ cập nhật `fullName`, `email`, `phone`. Trường vắng mặt hoặc `null` giữ giá trị hiện có. Email thuộc tài khoản khác trả 409. Danh tính cập nhật lấy từ JWT. |
-| `POST /api/auth/me/change-password` | 204 sau khi đối chiếu đúng mật khẩu hiện tại và lưu hash BCrypt mới. Mật khẩu hiện tại sai trả 401. Mật khẩu mới vượt 72 byte UTF-8 trả 400. Mật khẩu dùng để xác thực vượt giới hạn này nhận 401 để tránh khớp theo tiền tố BCrypt. |
+| `POST /api/auth/login` | Đã mở, cho phép gọi ẩn danh. 200 với `{"token":"<jwt>"}` khi `is_active=true` và đúng mật khẩu. 400 nếu JSON hoặc trường bắt buộc không hợp lệ. 401 với cùng thông báo khi sai username, sai mật khẩu hoặc tài khoản không hoạt động. |
+| `GET /api/auth/me` | Đã mở, yêu cầu Bearer JWT. 200 với `id`, `username`, `fullName`, `email`, `phone` của principal. 401 nếu xác thực không hợp lệ và 404 nếu hồ sơ không còn tồn tại khi service đọc. |
+| `PATCH /api/auth/me` | Đã mở, yêu cầu Bearer JWT. 200 với cùng cấu trúc GET. Chỉ cập nhật `fullName`, `email`, `phone`. Trường vắng mặt hoặc `null` giữ giá trị hiện có. 400 với JSON hoặc trường sai, 401 nếu xác thực không hợp lệ, 404 nếu hồ sơ không còn tồn tại khi service đọc và 409 nếu email đã thuộc tài khoản khác. |
+| `POST /api/auth/me/change-password` | Đã mở, yêu cầu Bearer JWT. 204 với body rỗng sau khi xác minh mật khẩu hiện tại và lưu hash BCrypt mới. 400 với JSON hoặc trường sai, hoặc mật khẩu mới vượt 72 byte UTF-8. 401 nếu xác thực hoặc mật khẩu hiện tại không hợp lệ. 404 nếu hồ sơ không còn tồn tại khi service đọc. |
+| `POST /api/auth/register` | Pending D1/D2. 401 nếu chưa xác thực. 404 nếu JWT hợp lệ vì route chưa được khai báo. |
+| `POST /api/admin/users/{userId}/approval` | Pending D1/D2. 401 nếu chưa xác thực. 404 nếu JWT hợp lệ vì route chưa được khai báo. |
 
-**Chờ D1/D2.** Đăng ký, duyệt tài khoản và gán vai trò chưa có endpoint triển khai. D1 vẫn cần chốt hiệu lực phiên sau khi đổi mật khẩu. Hiện tại JWT đã cấp tiếp tục dùng được đến khi hết hạn nếu tài khoản vẫn đang hoạt động. D2 vẫn cần chốt các quyền theo vai trò, bao gồm quyền đọc danh sách căn.
+Các lỗi tài khoản dùng `ErrorResponse` với `timestamp`, `status`, `error`, `message` và `path`. Lỗi validation trường thêm `fieldErrors`. Login chỉ trả token. Response hồ sơ chỉ trả năm trường liệt kê ở trên. Schema MySQL dùng `UNIQUE` cho `username` và `email`. Khi PATCH email, service kiểm tra email của tài khoản khác và ràng buộc DB bảo vệ cả trường hợp ghi đồng thời.
+
+**JWT đã cấp.** Filter tải lại người dùng từ MySQL mỗi lần nhận Bearer JWT. Sau khi `is_active` chuyển sang `false`, token cũ nhận 401 từ request tiếp theo. Nếu tài khoản được bật lại khi token còn hạn, token đó dùng được trở lại. Đổi mật khẩu chỉ cập nhật hash, nên JWT cũ vẫn dùng được đến khi hết hạn nếu tài khoản còn hoạt động. Login bằng mật khẩu cũ nhận 401. Cơ chế hiện tại kiểm tra chữ ký, hạn, username và trạng thái hoạt động. Chính sách thu hồi phiên vẫn chờ D1.
+
+**Điều kiện hoàn tất đăng ký.** D1 cần chốt hình thức cấp tài khoản, người được đăng ký và phê duyệt, trạng thái chờ duyệt hoặc bị khóa, chính sách mật khẩu và cách cấp tài khoản đầu tiên ở môi trường phát triển. D2 cần chốt quyền cấp vai trò và vai trò ban đầu. Giá trị `MANAGER` mặc định của cột `users.role` chỉ là mặc định của schema. Khi có quyết định, bổ sung luồng khởi tạo phát triển nhận mật khẩu do người thiết lập cung cấp, rồi kiểm thử đăng ký trùng và quyền ban đầu qua API. Hiện có thể thử luồng độc lập bằng fixture MySQL riêng ở mục dưới với mật khẩu sinh trong lúc chạy test.
 
 ### Chạy ca tài khoản với MySQL riêng
 
@@ -475,5 +487,5 @@ MySQL 8.4.13 riêng, dữ liệu từ seed và JDK 25.0.3 biên dịch theo `rel
 
 | Lệnh | Kết quả |
 |---|---|
-| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountFlowTests' test` | **5/5 đạt**. Bao phủ đăng nhập đang hoạt động, tài khoản bị vô hiệu hóa, hồ sơ theo JWT, email trùng, mật khẩu hiện tại sai, đổi mật khẩu và giới hạn byte BCrypt. |
-| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **12/12 đạt**. Gồm 5 test tài khoản, 6 test DTO và 1 test khởi động. 0 lỗi và 0 test bị bỏ qua. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountFlowTests' test` | **8/8 đạt**. MockMvc chạy với filter chain thật. Bao phủ đăng nhập đúng/sai, tài khoản không hoạt động, thiếu token, hồ sơ theo JWT, response không có password/hash, email trùng, đổi mật khẩu và giới hạn BCrypt. Kiểm tra JWT cũ khi khóa, mở khóa và đổi mật khẩu, cùng route pending và ràng buộc unique username/email trong MySQL. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **15/15 đạt**. Gồm 8 test tài khoản, 6 test DTO và 1 test khởi động. 0 lỗi và 0 test bị bỏ qua. |

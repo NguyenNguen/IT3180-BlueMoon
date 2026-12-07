@@ -8,6 +8,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,6 +21,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,7 +68,8 @@ class AccountFlowTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("manager1"))
                 .andExpect(jsonPath("$.email").value("manager@bluemoon.vn"))
-                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andExpect(jsonPath("$.password").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.role").doesNotExist());
     }
 
@@ -93,6 +97,55 @@ class AccountFlowTests {
     }
 
     @Test
+    void rejectsAnIssuedTokenWhileTheAccountIsLocked() throws Exception {
+        String token = tokenFor("manager1");
+        jdbc.sql("UPDATE users SET is_active = FALSE WHERE username = 'manager1'").update();
+        try {
+            login("manager1", samplePassword).andExpect(status().isUnauthorized());
+            mvc.perform(get(ME).header("Authorization", token))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.path").value(ME));
+            patchProfile(token, """
+                    {"fullName":"Blocked while locked"}
+                    """).andExpect(status().isUnauthorized());
+        } finally {
+            jdbc.sql("UPDATE users SET is_active = TRUE WHERE username = 'manager1'").update();
+        }
+        mvc.perform(get(ME).header("Authorization", token)).andExpect(status().isOk());
+    }
+
+    @Test
+    void exposesOnlyPostLoginAndLeavesPendingRoutesClosed() throws Exception {
+        mvc.perform(get("/api/auth/login")).andExpect(status().isUnauthorized());
+        String registration = mapper.writeValueAsString(Map.of(
+                "username", "admin", "fullName", "Duplicate username", "password", samplePassword));
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
+
+        String admin = tokenFor("admin");
+        mvc.perform(post("/api/auth/register").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(registration))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+        Long pendingId = jdbc.sql("SELECT id FROM users WHERE username = 'pending_user'").query(Long.class).single();
+        String approvalPath = "/api/admin/users/" + pendingId + "/approval";
+        mvc.perform(post(approvalPath)).andExpect(status().isUnauthorized());
+        mvc.perform(post(approvalPath).header("Authorization", admin))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404));
+        login("pending_user", samplePassword).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void databaseEnforcesUniqueUsernameAndEmail() {
+        assertThatThrownBy(() -> jdbc.sql("UPDATE users SET username = 'admin' WHERE username = 'manager1'").update())
+                .isInstanceOf(DuplicateKeyException.class);
+        assertThatThrownBy(() -> jdbc.sql("UPDATE users SET email = 'admin@bluemoon.vn' WHERE username = 'manager1'").update())
+                .isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
     void patchesOnlyTheAuthenticatedProfileAndRejectsDuplicateEmail() throws Exception {
         String token = tokenFor("manager1");
         String originalName = jdbc.sql("SELECT full_name FROM users WHERE username = 'manager1'")
@@ -104,7 +157,9 @@ class AccountFlowTests {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.username").value("manager1"))
                     .andExpect(jsonPath("$.fullName").value("Updated Manager"))
-                    .andExpect(jsonPath("$.phone").value("0901000002"));
+                    .andExpect(jsonPath("$.phone").value("0901000002"))
+                    .andExpect(jsonPath("$.password").doesNotHaveJsonPath())
+                    .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath());
             assertThat(jdbc.sql("SELECT role FROM users WHERE username = 'manager1'")
                     .query(String.class).single()).isEqualTo("MANAGER");
             mvc.perform(get(ME).header("Authorization", token))
@@ -144,7 +199,11 @@ class AccountFlowTests {
         changePassword(token, samplePassword, "é".repeat(37)).andExpect(status().isBadRequest());
         assertThat(passwordHash("ketoan1")).isEqualTo(initialHash);
 
-        changePassword(token, samplePassword, newPassword).andExpect(status().isNoContent());
+        changePassword(token, samplePassword, newPassword)
+                .andExpect(status().isNoContent()).andExpect(content().string(""));
+        mvc.perform(get(ME).header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("ketoan1"));
         assertThat(encoder.matches(newPassword, passwordHash("ketoan1"))).isTrue();
         login("ketoan1", samplePassword).andExpect(status().isUnauthorized());
         login("ketoan1", newPassword).andExpect(status().isOk()).andExpect(jsonPath("$.token").isString());
@@ -162,7 +221,9 @@ class AccountFlowTests {
         var response = login(username, password).andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").isString())
                 .andReturn().getResponse();
-        return "Bearer " + mapper.readTree(response.getContentAsString()).get("token").asText();
+        var body = mapper.readTree(response.getContentAsString());
+        assertThat(body.size()).isEqualTo(1);
+        return "Bearer " + body.get("token").asText();
     }
 
     private ResultActions login(String username, String password) throws Exception {
