@@ -5,17 +5,17 @@ Nhánh `feat/be1-contracts` lấy từ `origin/develop` tại `9b4c912`. Đích 
 ## 1. Yêu cầu và quyết định
 
 - **Đề bài yêu cầu.** Theo phần mô tả được cung cấp của “Đề tài bài tập lớn”, trang in 7 yêu cầu đăng nhập bằng tài khoản đã cung cấp, quản lý thông tin cá nhân và đổi mật khẩu. Trang 8 liệt kê đăng ký tài khoản. Luồng 2 bao gồm căn hộ, nhân khẩu, biến động, tạm trú và tạm vắng. Trang 6 mô tả phí theo diện tích sở hữu. Việc xét căn đủ điều kiện thu phí và xác định có người ở cần hai quy tắc riêng. Xe và tiện ích thuộc v2.0. Bản đề gốc chưa có trong checkout để đối chiếu trực tiếp.
-- **Phần đã xác nhận.** D3 có phần BE1 xác nhận quy tắc tạm vắng/quay về ở mục 10. D1, D2, D4 và các nghiệp vụ D3 khác vẫn cần nhóm quyết định. Mục 2 ghi nền hiện có trên `develop`.
+- **BE1 đã xác nhận.** D1 và D2 ở mục 11, quy tắc tạm vắng/quay về ở mục 10. D4, kiêm nhiệm và các quyền/nghiệp vụ chưa liệt kê vẫn mở. Mục 2 ghi nền hiện có trên `develop`.
 - **Đang đề xuất.** Mục 3–5 giữ hợp đồng và dữ liệu mock để các nhóm review. Mục 8 ghi hợp đồng tài khoản hiện có. Mục 9 ghi service căn hộ và cư dân đã triển khai cùng trạng thái pending của các route. Các DTO Java có thể kiểm thử độc lập.
 
 | Quyết định | Đề xuất để review | Ai cần xác nhận và phần còn mở |
 |---|---|---|
-| D1. Đăng ký và cấp tài khoản | Người dùng gửi hồ sơ, backend lưu mật khẩu băm và tiếp nhận yêu cầu với 202. Tài khoản chưa đủ điều kiện đăng nhập cho đến khi người được nhóm giao quyền duyệt và cấp vai trò. Tài khoản quản trị đầu tiên cấp qua quy trình triển khai riêng. Đăng ký theo lời mời là phương án khác để nhóm xem xét. | BE1, BE2, BE3, FE chốt ai được gửi và duyệt, API duyệt, cách biểu diễn chờ duyệt/từ chối/khóa, cùng chính sách mật khẩu và hiệu lực JWT sau khi đổi. |
-| D2. Quyền và dữ liệu được xem | Người đã xác thực thao tác trên hồ sơ của mình. Nhóm sẽ chỉ định quyền đọc/ghi căn hộ, hồ sơ cư dân và nhật ký riêng cho từng nghiệp vụ. | BE1, BE2, BE3, FE chốt ánh xạ vào role hiện có, đặc biệt role được phép đọc danh sách căn hộ và phạm vi dữ liệu cá nhân. |
+| D1. Đăng ký và cấp tài khoản | **BE1 đã xác nhận.** Đăng ký chờ duyệt, chưa gán vai trò và chưa kích hoạt. Quản trị gán vai trò, kích hoạt khi duyệt và có thể khóa tài khoản. | Xem mục 11 về API, bootstrap dev và phiên JWT. |
+| D2. Quyền và dữ liệu được xem | **BE1 đã xác nhận.** Kế toán xem danh sách căn ba trường. Cán bộ cư trú xem, sửa hồ sơ và ghi biến động. Quản trị duyệt, gán vai trò, kích hoạt và khóa. | Mục 11 ghi quyền chi tiết và API đã kiểm thử. Tạo/sửa căn, tạo cư dân, CCCD đầy đủ, lịch sử đầy đủ và kiêm nhiệm vẫn mở. |
 | D3. Cư trú | **BE1 xác nhận quy tắc tạm vắng/quay về.** Cư dân tạm vắng vẫn thuộc căn và giữ loại cư trú. Ngày đi là ngày đầu tính vắng. Ngày thực tế quay về là ngày đầu tính có mặt. Ngày dự kiến về để tham khảo. | Chuyển căn, chuyển đi, khai tử, lịch sử liên kết căn và yêu cầu ghi người thao tác vẫn là các quyết định riêng. API chờ D2. |
 | D4. Căn đang sử dụng và căn đủ điều kiện thu phí | Dùng `id`, `apartmentCode`, `areaM2` làm dữ liệu căn cơ bản. Xác định riêng trạng thái sử dụng, số người hiện diện và phạm vi thu của từng khoản theo kỳ. | BE1, BE2, BE3 chốt căn trống có thuộc kỳ thu cụ thể hay không, ngày hiệu lực và dữ liệu chụp tại kỳ. |
 
-Nếu nhóm chọn chờ duyệt, phải ghi `is_active=false` một cách tường minh khi tiếp nhận vì schema mặc định `TRUE`. D1 cần chốt cách phân biệt hồ sơ chờ duyệt với tài khoản đã bị khóa. Chính sách thu hồi JWT sau khi đổi mật khẩu vẫn chờ D1. API đăng nhập trả 401 theo `ErrorResponse` khi thông tin xác thực sai hoặc tài khoản chưa hoạt động.
+Theo D1, đăng ký ghi rõ `is_active=false` và `role=NULL` để phân biệt với tài khoản đã có vai trò bị khóa. Chính sách thu hồi JWT sau khi đổi mật khẩu vẫn chờ D1. API đăng nhập trả 401 theo `ErrorResponse` khi thông tin xác thực sai hoặc tài khoản chưa hoạt động.
 
 Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hiệu lực và link PR ngay trong hàng tương ứng.
 
@@ -34,30 +34,30 @@ Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hi
 
 ## 3. Ma trận hợp đồng dự kiến
 
-Bốn endpoint tài khoản đã mở theo mục 8. Service căn hộ và cư dân đã sẵn sàng theo mục 9. Mục 10 ghi service lịch sử, tạm vắng, quay về và truy vấn hiện diện. Các endpoint căn hộ, cư dân và biến động vẫn chờ D2. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service hồ sơ lấy `username` từ principal. Việc ghi người thao tác vào nhật ký cư trú chờ nhóm quyết định.
+Mục 11 là trạng thái HTTP hiện hành. Mục 8 ghi mốc tài khoản trước D1/D2. Service căn hộ và cư dân đã sẵn sàng theo mục 9. Mục 10 ghi service lịch sử, tạm vắng, quay về và truy vấn hiện diện. Mục 11 ghi quyền và API đã mở. Các hàng bên dưới mô tả hợp đồng của từng thao tác. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service hồ sơ lấy `username` từ principal. Việc ghi người thao tác vào nhật ký cư trú chờ nhóm quyết định.
 
 | Use case | HTTP | Request → response | Controller dự kiến | Service dự kiến | Quyền cần có | Lỗi dự kiến | Bên dùng |
 |---|---|---|---|---|---|---|---|
-| Đăng ký | `POST /api/auth/register` | `RegisterRequest` → 202 `RegistrationResponse` | `AuthController.register(RegisterRequest request)` | `RegistrationResponse AuthService.register(RegisterRequest request)` | Chủ thể được gửi hồ sơ theo D1. Chưa mở endpoint. | 400 dữ liệu sai, 409 trùng username | FE |
-| Duyệt đăng ký nếu chọn phương án chờ duyệt | `POST /api/admin/users/{userId}/approval` | `ApproveRegistrationRequest` → 204, DTO và vai trò hợp lệ chờ D1–D2 | `AccountAdminController.approveRegistration(Principal principal, Long userId, ApproveRegistrationRequest request)` | `void AccountAdminService.approveRegistration(String actorUsername, Long userId, ApproveRegistrationRequest request)` | Quyền duyệt và cấp vai trò theo D1–D2 | 400, 401, 403, 404, 409 trạng thái không cho duyệt | FE |
+| Đăng ký | `POST /api/auth/register` | `RegisterRequest` → 202 `RegistrationResponse` | `AuthController.register(RegisterRequest request)` | `RegistrationResponse AuthService.register(RegisterRequest request)` | Đã mở cho người gửi ẩn danh theo D1. | 400 dữ liệu sai, 409 trùng username | FE |
+| Duyệt đăng ký nếu chọn phương án chờ duyệt | `POST /api/admin/users/{userId}/approval` | `ApproveRegistrationRequest` → 204, DTO và vai trò hợp lệ chờ D1–D2 | `AccountAdminController.approveRegistration(Long id, ApproveRegistrationRequest request)` | `void AccountAdminService.approveRegistration(Long id, AccountRole role)` | Đã mở cho ADMIN | 400, 401, 403, 404, 409 trạng thái không cho duyệt | FE |
 | Đăng nhập | `POST /api/auth/login` | `LoginRequest` → 200 `LoginResponse` | `AuthController.login(LoginRequest request)` | `LoginResponse AuthService.login(LoginRequest request)` | Cho gửi ẩn danh. Tài khoản hợp lệ và được kích hoạt mới nhận JWT. | 400, 401 sai thông tin hoặc tài khoản chưa đủ điều kiện | FE |
 | Xem hồ sơ mình | `GET /api/auth/me` | — → 200 `ProfileResponse` | `ProfileController.getProfile(Principal principal)` | `ProfileResponse ProfileService.getProfile(String username)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 401, 404 hồ sơ không còn tồn tại | FE |
 | Sửa hồ sơ mình | `PATCH /api/auth/me` | `UpdateProfileRequest` → 200 `ProfileResponse` | `ProfileController.updateProfile(Principal principal, UpdateProfileRequest request)` | `ProfileResponse ProfileService.updateProfile(String username, UpdateProfileRequest request)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 400, 401, 404, 409 email trùng | FE |
 | Đổi mật khẩu | `POST /api/auth/me/change-password` | `ChangePasswordRequest` → 204 | `ProfileController.changePassword(Principal principal, ChangePasswordRequest request)` | `void ProfileService.changePassword(String username, ChangePasswordRequest request)` | Chủ tài khoản đã xác thực và xác minh mật khẩu hiện tại | 400, 401 mật khẩu hiện tại sai hoặc phiên không hợp lệ, 404 | FE |
-| Liệt kê, tìm căn theo mã | `GET /api/apartments?apartmentCode=1002&page=0&size=20` | Mã nếu có và phân trang → 200 `PageResponse<ApartmentResponse>` | `ApartmentController.listApartments(String apartmentCode, Pageable pageable)` | `PageResponse<ApartmentResponse> ApartmentService.listApartments(String apartmentCode, Pageable pageable)` | Quyền đọc danh sách căn theo D2 | 400 query sai, 401, 403 | FE, BE2, BE3 |
+| Liệt kê, tìm căn theo mã | `GET /api/apartments?apartmentCode=1002&page=0&size=20` | Mã nếu có và phân trang → 200 `PageResponse<ApartmentSummary>` | `ApartmentController.listApartments(String apartmentCode, int page, int size)` | `PageResponse<ApartmentResponse> ApartmentService.listApartments(String apartmentCode, Pageable pageable)` | Đã mở cho ACCOUNTANT | 400 query sai, 401, 403 | FE, BE2, BE3 |
 | Xem căn theo id | `GET /api/apartments/{id}` | id nội bộ → 200 `ApartmentResponse` | `ApartmentController.getApartment(Long id)` | `ApartmentResponse ApartmentService.getApartment(Long id)` | Quyền đọc chi tiết căn theo D2 | 400, 401, 403, 404 | FE |
 | Tạo căn | `POST /api/apartments` | `ApartmentCreateRequest` → 201 `ApartmentResponse` | `ApartmentController.createApartment(ApartmentCreateRequest request)` | `ApartmentResponse ApartmentService.createApartment(ApartmentCreateRequest request)` | Quyền ghi căn theo D2 | 400, 401, 403, 409 mã căn trùng | FE |
 | Sửa căn | `PATCH /api/apartments/{id}` | id + `ApartmentUpdateRequest` → 200 `ApartmentResponse` | `ApartmentController.updateApartment(Long id, ApartmentUpdateRequest request)` | `ApartmentResponse ApartmentService.updateApartment(Long id, ApartmentUpdateRequest request)` | Quyền ghi căn theo D2 | 400, 401, 403, 404, 409 mã căn trùng | FE |
-| Tra cứu cư dân theo căn | `GET /api/residents?apartmentId=42&page=0&size=20` | id căn bắt buộc và phân trang → 200 `PageResponse<ResidentResponse>` | `ResidentController.listResidents(Long apartmentId, Pageable pageable)` | `PageResponse<ResidentResponse> ResidentService.listResidents(Long apartmentId, Pageable pageable)` | Quyền xem cư dân của căn theo D2 | 400, 401, 403, 404 căn chưa có | FE |
-| Xem cư dân theo id | `GET /api/residents/{id}` | id cư dân → 200 `ResidentResponse` | `ResidentController.getResident(Long id)` | `ResidentResponse ResidentService.getResident(Long id)` | Quyền xem hồ sơ cư dân theo D2 | 400, 401, 403, 404 | FE |
+| Tra cứu cư dân theo căn | `GET /api/residents?apartmentId=42&page=0&size=20` | id căn bắt buộc và phân trang → 200 `PageResponse<ResidentResponse>` | `ResidentController.listResidents(Long apartmentId, Pageable pageable)` | `PageResponse<ResidentResponse> ResidentService.listResidents(Long apartmentId, Pageable pageable)` | Đã mở cho MANAGER | 400, 401, 403, 404 căn chưa có | FE |
+| Xem cư dân theo id | `GET /api/residents/{id}` | id cư dân → 200 `ResidentResponse` | `ResidentController.getResident(Long id)` | `ResidentResponse ResidentService.getResident(Long id)` | Đã mở cho MANAGER | 400, 401, 403, 404 | FE |
 | Tạo hồ sơ cư dân | `POST /api/residents` | `ResidentCreateRequest` → 201 `ResidentResponse` | `ResidentController.createResident(ResidentCreateRequest request)` | `ResidentResponse ResidentService.createResident(ResidentCreateRequest request)` | Quyền ghi hồ sơ cư dân theo D2 | 400, 401, 403, 404 căn chưa có | FE |
 | Sửa hồ sơ cư dân | `PATCH /api/residents/{id}` | id + `ResidentUpdateRequest` → 200 `ResidentResponse` | `ResidentController.updateResident(Long id, ResidentUpdateRequest request)` | `ResidentResponse ResidentService.updateResident(Long id, ResidentUpdateRequest request)` | Quyền ghi hồ sơ cư dân theo D2 | 400, 401, 403, 404 | FE |
-| Ghi tạm vắng hoặc quay về | `POST /api/residents/{residentId}/residency-events` | id cư dân + `ResidencyEventRequest` → 201 `ResidencyEventResponse` | `ResidencyEventController.recordEvent(Principal principal, Long residentId, ResidencyEventRequest request)` | `ResidencyEventResponse ResidencyEventService.recordEvent(Long residentId, ResidencyEventRequest request)` | Quyền ghi biến động chờ D2 | 400 loại/ngày sai, 401, 403, 404, 409 nếu xung đột nghiệp vụ đã chốt | FE |
-| Xem lịch sử biến động | `GET /api/residents/{residentId}/residency-events?page=0&size=20` | id cư dân + phân trang → 200 `PageResponse<ResidencyEventResponse>` | `ResidencyEventController.listEvents(Long residentId, Pageable pageable)` | `PageResponse<ResidencyEventResponse> ResidencyEventService.listEvents(Long residentId, Pageable pageable)` | Quyền đọc nhật ký chờ D2 | 400, 401, 403, 404 cư dân chưa có | FE, BE3 review nhu cầu tổng hợp |
+| Ghi tạm vắng hoặc quay về | `POST /api/residents/{residentId}/residency-events` | id cư dân + `ResidencyEventRequest` → 201 `ResidencyEventResponse` | `ResidentController.recordEvent(Long id, ResidencyEventRequest request)` | `ResidencyEventResponse ResidencyEventService.recordEvent(Long residentId, ResidencyEventRequest request)` | Đã mở cho MANAGER | 400 loại/ngày sai, 401, 403, 404, 409 nếu xung đột nghiệp vụ đã chốt | FE |
+| Xem lịch sử biến động | `GET /api/residents/{residentId}/residency-events?page=0&size=20` | id cư dân + phân trang → 200 `PageResponse<ResidencyEventResponse>` | `ResidencyEventController.listEvents(Long residentId, Pageable pageable)` | `PageResponse<ResidencyEventResponse> ResidencyEventService.listEvents(Long residentId, Pageable pageable)` | Chưa mở, quyền đọc toàn bộ lịch sử chưa chốt | 400, 401, 403, 404 cư dân chưa có | FE, BE3 review nhu cầu tổng hợp |
 
 Chữ ký query đề xuất dùng `@RequestParam(required = false)` cho `apartmentCode` và `@RequestParam` bắt buộc cho `apartmentId`. Các id từ path/query là số nguyên dương. Đề xuất trang bắt đầu từ 0, mặc định 20, giới hạn 100, căn hộ và cư dân xếp `id ASC`, biến động xếp `createdAt DESC, id DESC`. Kiểm tra query trước khi chuyển sang `Pageable` nếu cần trả 400 cho chỉ số âm hoặc kích thước ngoài giới hạn. Bỏ query `apartmentCode` để liệt kê toàn bộ. Nếu có mã, tìm khớp chính xác. Mã không khớp trả trang rỗng, căn tồn tại nhưng chưa có cư dân cũng trả trang rỗng.
 
-Lát cắt danh sách căn khi D2 được duyệt sẽ đi từ `ApartmentController.listApartments` qua `ApartmentService.listApartments` tới `ApartmentRepository.findAll(Pageable)` hoặc `findByApartmentCode` cho bộ lọc chính xác. Với bộ lọc mã duy nhất, tổng là 0 hoặc 1 theo kết quả tìm. Trang ngoài phạm vi có `items: []`. Service ánh xạ sang `ApartmentResponse`. Quy tắc xác thực mặc định là nền kỹ thuật. Quyền đọc căn hộ theo role vẫn chờ D2, vì vậy PR này chưa đăng ký handler.
+Lát cắt danh sách căn khi D2 được duyệt sẽ đi từ `ApartmentController.listApartments` qua `ApartmentService.listApartments` tới `ApartmentRepository.findAll(Pageable)` hoặc `findByApartmentCode` cho bộ lọc chính xác. Với bộ lọc mã duy nhất, tổng là 0 hoặc 1 theo kết quả tìm. Trang ngoài phạm vi có `items: []`. Service ánh xạ sang `ApartmentResponse`. Quy tắc xác thực mặc định là nền kỹ thuật. Mục 11 ghi handler và quyền ACCOUNTANT sau quyết định D2.
 
 ## 4. DTO và mock JSON cho FE
 
@@ -79,7 +79,7 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 
 ### Tài khoản
 
-**Đăng ký đang chờ D1/D2.** Hai JSON dưới đây minh họa đề xuất chờ duyệt và phản hồi 202 cho FE. `POST /api/auth/register` hiện chưa có handler.
+`POST /api/auth/register` đã mở theo D1. JSON dưới đây là request và phản hồi 202 cho FE.
 
 ~~~json
 {"username":"staff-mock","password":"<mật-khẩu-do-người-dùng-nhập>","fullName":"Cán bộ mẫu"}
@@ -123,10 +123,10 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 {"apartmentCode":"1002","floor":10,"areaM2":70.50}
 ~~~
 
-`GET /api/apartments?apartmentCode=1002&page=0&size=20` đang pending D2. Đây là JSON 200 dự kiến cho fixture tích hợp.
+`GET /api/apartments?apartmentCode=1002&page=0&size=20` mở cho kế toán. Đây là JSON 200 cho fixture tích hợp.
 
 ~~~json
-{"items":[{"id":42,"apartmentCode":"1002","floor":10,"areaM2":70.50}],"page":0,"size":20,"totalElements":1}
+{"items":[{"id":42,"apartmentCode":"1002","areaM2":70.50}],"page":0,"size":20,"totalElements":1}
 ~~~
 
 `POST /api/residents` nhận payload sau. `apartmentId` là id nội bộ. Ví dụ PATCH chỉ cần `{"fullName":"Cư dân mẫu đã sửa"}`.
@@ -143,7 +143,7 @@ Response 201 hoặc payload một mục trong `GET /api/residents?apartmentId=42
 
 ### Biến động
 
-`POST /api/residents/73/residency-events` chờ D2. `expectedReturnDate` là ngày dự kiến. `endDate` trong response của đợt mới chỉ có ngày về thực tế sau khi ghi `QUAY_VE`. Xem mục 10 về lịch sử cũ.
+`POST /api/residents/73/residency-events` mở cho MANAGER. `expectedReturnDate` là ngày dự kiến. `endDate` trong response của đợt mới chỉ có ngày về thực tế sau khi ghi `QUAY_VE`. Xem mục 10 về lịch sử cũ.
 
 ~~~json
 {"changeType":"TAM_VANG","startDate":"2026-11-10","expectedReturnDate":"2026-11-11","reason":"Ví dụ tạm vắng"}
@@ -240,7 +240,7 @@ Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
     Select-Object LocalAddress, LocalPort, OwningProcess
 ~~~
 
-4. Script chạy `contextLoads` theo mặc định, `AccountFlowTests` với `-AccountFlows`, `ApartmentResidentTests` với `-ResidenceFlows`, hoặc `ResidencyEventTests` khi có `-ResidencyEvents`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
+4. Script chạy `contextLoads` theo mặc định, `AccountFlowTests` với `-AccountFlows`, `ApartmentResidentTests` với `-ResidenceFlows`, hoặc `AccountAccessTests` khi có `-ResidencyEvents` trên nhánh D1/D2. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
 
 <details>
 <summary>PowerShell để khởi tạo và kiểm thử</summary>
@@ -373,6 +373,7 @@ try {
         $appSql += " GRANT UPDATE ON $db.users TO '$appUser'@'127.0.0.1';"
     }
     if ($ResidencyEvents) {
+        $appSql += " GRANT INSERT ON $db.users TO '$appUser'@'127.0.0.1';"
         $migration = [IO.File]::ReadAllText((Join-Path $worktree 'database/migrations/001_residency_absences.sql'))
         $migration | & $mysql @client --user=root "--database=$db"
         if ($LASTEXITCODE -ne 0) { throw 'Applying the residency migration to the isolated database failed.' }
@@ -409,7 +410,7 @@ try {
     Push-Location (Join-Path $worktree 'backend')
     try {
         if ($ResidencyEvents) {
-            Invoke-MavenTest 'residency-events' @('-Dtest=ResidencyEventTests')
+            Invoke-MavenTest 'residency-events' @('-Dtest=AccountAccessTests')
         } elseif ($ResidenceFlows) {
             Invoke-MavenTest 'apartment-resident-flows' @('-Dtest=ApartmentResidentTests')
         } elseif ($AccountFlows) {
@@ -474,6 +475,8 @@ Prompt 1 đã chạy với `SELECT`. Các test nghiệp vụ ghi trong PR sau ph
 
 ## 8. Prompt 2 | Tài khoản đang hoạt động
 
+Mốc bàn giao trước D1/D2. Mục 11 ghi trạng thái quyền và HTTP hiện hành.
+
 **PR 2 phụ thuộc PR 1.** Base tạm của PR 2 là `feat/be1-contracts`, head là `feat/be1-accounts`. Nhánh được tách tại `86d7a3b`, sau commit DTO `497191b` và commit chốt bàn giao. Khi PR 1 vào `develop`, đồng bộ nhánh tài khoản với `develop` và chuyển base PR 2 sang `develop`.
 
 | API | Trạng thái và hợp đồng hiện tại |
@@ -512,6 +515,8 @@ MySQL 8.4.13 riêng, dữ liệu từ seed và JDK 25.0.3 biên dịch theo `rel
 
 ## 9. Prompt 3 | Căn hộ và cư dân
 
+Mốc bàn giao trước D1/D2. Mục 11 ghi trạng thái quyền và HTTP hiện hành.
+
 **PR 3 phụ thuộc PR 2.** Base review tạm là `feat/be1-accounts` tại `406f6d8`. Head là `feat/be1-apartments-residents`. PR 3 dùng đăng nhập và filter chain thật từ PR 2 để kiểm tra các route đang đóng. Khi `develop` có PR 2 và các DTO cần dùng, đồng bộ nhánh rồi chuyển base review sang `develop`.
 
 | Phạm vi | Đã có trong backend | HTTP hiện tại |
@@ -527,7 +532,7 @@ Chưa có ánh xạ quyền đọc hoặc ghi theo vai trò. `ApartmentControlle
 Đề nghị FE và BE2 xác nhận fixture `id=42`, `apartmentCode="1002"`, tầng 10, diện tích `70.50` m². Mã là chuỗi. GET dự kiến dùng tham số `apartmentCode=1002`. Seed hiện tại có một bản ghi khác với mã `P1002`, id `3` và diện tích `90.00` m². Bộ lọc đối chiếu toàn mã theo collation MySQL và không thêm tiền tố. Dùng id từ response để tra cứu sau đó.
 
 ~~~json
-{"items":[{"id":42,"apartmentCode":"1002","floor":10,"areaM2":70.50}],"page":0,"size":20,"totalElements":1}
+{"items":[{"id":42,"apartmentCode":"1002","areaM2":70.50}],"page":0,"size":20,"totalElements":1}
 ~~~
 
 BE2/BE3 trong cùng backend có thể inject `ApartmentService` và gọi `getSummary(apartmentId)`. `ApartmentSummary` có đúng `id`, `apartmentCode` và `areaM2`. Response cư dân dùng DTO riêng. `areaM2` dùng `BigDecimal` và cột `DECIMAL(8,2)`. Tóm tắt hiện trả dữ liệu hiện thời của căn. Việc chụp diện tích theo kỳ là một phần quyết định D4.
@@ -556,6 +561,8 @@ Lấy script trong mục 6, chạy tại thư mục gốc của nhánh với `-A
 
 ## 10. Prompt 4 | Lịch sử cư trú, tạm vắng và quay về
 
+Mốc bàn giao trước D1/D2. Mục 11 ghi trạng thái quyền và HTTP hiện hành.
+
 **PR 4 phụ thuộc PR 3.** Base review tạm là `feat/be1-apartments-residents` tại `d617eaa`. Head là `feat/be1-residency-events`. Đổi base review sang `develop` sau khi PR 3 đã merge và PR 4 được đồng bộ.
 
 **D3 — BE1 xác nhận quy tắc tạm vắng/quay về.** Cư dân giữ nguyên liên kết căn và loại cư trú. Khoảng vắng tính từ ngày đi đến hết ngày trước ngày thực tế quay về. Ngày dự kiến chỉ để tham khảo. Quay về cùng ngày tạo khoảng vắng rỗng.
@@ -565,7 +572,7 @@ Lấy script trong mục 6, chạy tại thư mục gốc của nhánh với `-A
 | Lịch sử theo `residentId` | `ResidencyEventService.listEvents` dùng trang từ 0, mặc định 20, tối đa 100, sắp `createdAt DESC, id DESC`. Cư dân không tồn tại phát sinh 404. Cư dân chưa có lịch sử nhận trang rỗng. |
 | Ghi tạm vắng hoặc quay về | `recordEvent` nhận `TAM_VANG` với ngày đi ở `startDate` và `expectedReturnDate` tùy chọn. Với `QUAY_VE`, `startDate` là ngày về thực tế. Ngày dự kiến hoặc ngày thực tế trước ngày đi phát sinh 400. Đợt vắng chồng lấn hoặc quay về khi không có đợt đang mở phát sinh 409. |
 | Hiện diện theo ngày | BE3 gọi trực tiếp `getPresence(apartmentId, date)`. Kết quả gồm số thuộc căn, có mặt và tạm vắng. Service dùng các liên kết căn hiện tại, trừ bản ghi có trạng thái `DA_CHUYEN_DI` đã có. Truy vấn hồi tố riêng phần vắng mặt trong tập cư dân đó. |
-| HTTP | GET và POST `/api/residents/{residentId}/residency-events` vẫn chờ D2. Hiện diện theo ngày là service nội bộ. |
+| HTTP | Theo mục 11, POST đã mở cho MANAGER. GET lịch sử đầy đủ chưa mở. Hiện diện theo ngày là service nội bộ. |
 
 ### Schema và giao dịch
 
@@ -591,7 +598,7 @@ Sau khi ghi ngày thực tế quay về, truy vấn lại ngày 12 vẫn trả `
 {"apartmentId":42,"date":"2026-11-15","members":2,"present":2,"absent":0}
 ~~~
 
-Body quay về theo hợp đồng HTTP đang chờ D2:
+Body quay về dành cho MANAGER:
 
 ~~~json
 {"changeType":"QUAY_VE","startDate":"2026-11-15"}
@@ -605,5 +612,37 @@ Lấy script mục 6 và dùng `-AccountFlows -ResidenceFlows -ResidencyEvents`.
 
 | Lệnh chạy từ `backend` ngày 08/12/2026 | Kết quả |
 |---|---|
-| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ResidencyEventTests' test` | **7/7 đạt**. Bao phủ căn 1002, dự kiến khác ngày thực tế, lịch sử rỗng/không tồn tại, thứ tự khi trùng thời điểm, quay về khi chưa có đợt mở, ngày sai/chồng lấn, dữ liệu cũ và rollback sau khi log cùng liên kết trạng thái đã ghi vào MySQL. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountAccessTests' test` | **7/7 đạt**. Bao phủ căn 1002, dự kiến khác ngày thực tế, lịch sử rỗng/không tồn tại, thứ tự khi trùng thời điểm, quay về khi chưa có đợt mở, ngày sai/chồng lấn, dữ liệu cũ và rollback sau khi log cùng liên kết trạng thái đã ghi vào MySQL. |
 | `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **32/32 đạt**, không lỗi và không bỏ qua ca nào. MySQL 8.4.13 test đã dừng. |
+
+## 11. D1/D2 | BE1 đã xác nhận ngày 08/12/2026
+
+Tài liệu này là bàn giao chung cho FE, BE2 và BE3. Nhánh `feat/be1-d1-d2` dựa trên `feat/be1-residency-events` ở `56e8eef`, mốc cũ đạt 32/32 test. Phần dưới ghi quyền đã chốt và trạng thái API của nhánh này.
+
+| Vai trò đã chốt | Quyền | API trên nhánh |
+|---|---|---|
+| Kế toán → `ACCOUNTANT` | Xem danh sách căn để chọn căn thu phí. Mỗi bản ghi gồm đúng `id`, `apartmentCode`, `areaM2`. | `GET /api/apartments?apartmentCode=1002&page=0&size=20` → 200. Mã tùy chọn, trang từ 0, mặc định 20, tối đa 100. Phân trang nằm ngoài bản ghi căn. |
+| Cán bộ cư trú → `MANAGER` | Xem, sửa hồ sơ cư dân và ghi biến động đã hỗ trợ. | `GET /api/residents?apartmentId=42`, `GET /api/residents/{id}`, `PATCH /api/residents/{id}` → 200. PATCH sửa tên/ngày sinh. `POST /api/residents/{id}/residency-events` → 201 cho tạm vắng/quay về. Response cư dân không có CCCD. |
+| Quản trị tài khoản → `ADMIN` | Xem hàng chờ, duyệt, gán vai trò, kích hoạt và khóa. | `GET /api/admin/users/pending?page=0&size=20` → 200 với `id`, `username`, `fullName` trong từng mục. `POST /api/admin/users/{id}/approval` nhận `{"role":"ACCOUNTANT"}` → 204. `POST /api/admin/users/{id}/lock` → 204. |
+
+Thiếu xác thực nhận 401, JWT đúng nhưng sai vai trò nhận 403. Kế toán và quản trị tài khoản không có quyền cư trú từ vai trò đó. Các quyền hồ sơ cá nhân và đổi mật khẩu tiếp tục dành cho người đăng nhập. Quyền tạo/sửa căn, tạo cư dân, đọc đầy đủ CCCD, đọc toàn bộ lịch sử và kiêm nhiệm vẫn chờ. API chi tiết căn riêng và API mở khóa độc lập chưa được mở. GET lịch sử đầy đủ trả 405 trên đường dẫn chỉ hỗ trợ POST. Quy tắc thu phí căn trống vẫn thuộc D4.
+
+### Đăng ký và kích hoạt
+
+`POST /api/auth/register` mở ẩn danh, nhận `username`, `password`, `fullName` và trả 202 với `{"username":"..." }`. Input ngoài hợp đồng như `role` và `isActive` không cấp quyền. Backend lưu hash BCrypt, `role=NULL` và `is_active=FALSE`. Username trùng trả 409, input sai trả 400. FE hiển thị “Tài khoản đang chờ quản trị viên duyệt” và chuyển vào nghiệp vụ sau khi đăng nhập thành công.
+
+Quản trị chọn tài khoản từ hàng chờ và gửi một vai trò hợp lệ `ADMIN`, `MANAGER` hoặc `ACCOUNTANT`. Duyệt gán vai trò và kích hoạt cùng giao dịch. Khóa giữ vai trò, tắt hoạt động và làm JWT cũ bị từ chối từ request kế tiếp. Duyệt/khóa sai trạng thái trả 409, id không tồn tại trả 404. Bản ghi cũ đã có vai trò và `is_active=FALSE` không tự chuyển sang hàng chờ. Xem mục 8 về hiệu lực JWT sau đổi mật khẩu hoặc khi trạng thái được bật lại.
+
+Môi trường dev mới chạy một tiến trình thiết lập với profile `dev-bootstrap`, cung cấp `BLUEMOON_DEV_ADMIN_USERNAME` và `BLUEMOON_DEV_ADMIN_PASSWORD` qua biến môi trường của tiến trình. Profile tạo quản trị viên đầu tiên nếu DB chưa có vai trò `ADMIN`, dùng BCrypt và không ghi đè tài khoản hiện có. Dừng tiến trình thiết lập và bỏ profile cùng hai biến khi chạy bình thường. Với DB dev đã nạp seed có ADMIN mẫu, provision mật khẩu riêng cho bản ghi đó qua quản trị DB dev hoặc dùng DB mới chưa nạp seed để chạy bootstrap. Không dùng profile này khi triển khai thực tế.
+
+### Bàn giao FE, BE2, BE3
+
+Phần tử danh sách cho fixture căn 1002 là `{"id":42,"apartmentCode":"1002","areaM2":70.50}`. BE2 dùng id ổn định, mã hiển thị và diện tích m². Trong cùng backend, dùng `ApartmentService.getSummary(id)`. BE3 dùng mốc ngày 12 là `(2, 1, 1)` và ngày 15 là `(2, 2, 0)`, theo thứ tự thuộc căn, có mặt, tạm vắng. Ngày dự kiến không kết thúc đợt vắng. Tham chiếu mục 10 về migration và dữ liệu cũ.
+
+### Nghiệm thu HTTP trên MySQL 8.4.13 biệt lập
+
+- `AccountAccessTests` đạt **3/3** qua filter chain thật. Căn `1002` có id 42 và đúng ba trường. Kế toán bị từ chối khi đọc/sửa cư dân hoặc duyệt tài khoản. MANAGER đọc, sửa hồ sơ cơ bản và ghi đi/về qua HTTP.
+- Đã kiểm tra đăng ký trùng, đăng nhập khi chờ duyệt, duyệt/kích hoạt đúng vai trò, và JWT bị từ chối ngay sau khi khóa. Toàn suite đạt **35/35**, không lỗi và không bỏ qua ca nào.
+- Chạy script mục 6 với `-AccountFlows -ResidenceFlows -ResidencyEvents`. Ca tập trung là `AccountAccessTests`, sau đó chạy lại toàn suite với migration đã áp dụng trên database riêng.
+
+Commit triển khai đã kiểm thử: 074f576.
