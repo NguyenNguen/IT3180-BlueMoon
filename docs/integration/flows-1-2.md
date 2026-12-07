@@ -5,14 +5,14 @@ Nhánh `feat/be1-contracts` lấy từ `origin/develop` tại `9b4c912`. Đích 
 ## 1. Yêu cầu và quyết định
 
 - **Đề bài yêu cầu.** Theo phần mô tả được cung cấp của “Đề tài bài tập lớn”, trang in 7 yêu cầu đăng nhập bằng tài khoản đã cung cấp, quản lý thông tin cá nhân và đổi mật khẩu. Trang 8 liệt kê đăng ký tài khoản. Luồng 2 bao gồm căn hộ, nhân khẩu, biến động, tạm trú và tạm vắng. Trang 6 mô tả phí theo diện tích sở hữu. Việc xét căn đủ điều kiện thu phí và xác định có người ở cần hai quy tắc riêng. Xe và tiện ích thuộc v2.0. Bản đề gốc chưa có trong checkout để đối chiếu trực tiếp.
-- **Nhóm đã duyệt.** Chưa có quyết định D1–D4 được ghi nhận trong repo hoặc tài liệu đầu vào. Mục 2 ghi những gì đang có trên `develop`. Quyền truy cập trong ma trận vẫn cần nhóm xác nhận.
+- **Phần đã xác nhận.** D3 có phần BE1 xác nhận quy tắc tạm vắng/quay về ở mục 10. D1, D2, D4 và các nghiệp vụ D3 khác vẫn cần nhóm quyết định. Mục 2 ghi nền hiện có trên `develop`.
 - **Đang đề xuất.** Mục 3–5 giữ hợp đồng và dữ liệu mock để các nhóm review. Mục 8 ghi hợp đồng tài khoản hiện có. Mục 9 ghi service căn hộ và cư dân đã triển khai cùng trạng thái pending của các route. Các DTO Java có thể kiểm thử độc lập.
 
 | Quyết định | Đề xuất để review | Ai cần xác nhận và phần còn mở |
 |---|---|---|
 | D1. Đăng ký và cấp tài khoản | Người dùng gửi hồ sơ, backend lưu mật khẩu băm và tiếp nhận yêu cầu với 202. Tài khoản chưa đủ điều kiện đăng nhập cho đến khi người được nhóm giao quyền duyệt và cấp vai trò. Tài khoản quản trị đầu tiên cấp qua quy trình triển khai riêng. Đăng ký theo lời mời là phương án khác để nhóm xem xét. | BE1, BE2, BE3, FE chốt ai được gửi và duyệt, API duyệt, cách biểu diễn chờ duyệt/từ chối/khóa, cùng chính sách mật khẩu và hiệu lực JWT sau khi đổi. |
 | D2. Quyền và dữ liệu được xem | Người đã xác thực thao tác trên hồ sơ của mình. Nhóm sẽ chỉ định quyền đọc/ghi căn hộ, hồ sơ cư dân và nhật ký riêng cho từng nghiệp vụ. | BE1, BE2, BE3, FE chốt ánh xạ vào role hiện có, đặc biệt role được phép đọc danh sách căn hộ và phạm vi dữ liệu cá nhân. |
-| D3. Cư trú | Tách loại cư trú và đợt vắng mặt về mặt nghiệp vụ. Tạm vắng giữ liên kết căn. Quay về đóng đợt vắng. Chuyển đi kết thúc thời gian cư trú tại căn. | BE1, BE3, FE chốt chuyển căn, ngày hiệu lực, hồi tố, thời gian bắt đầu/kết thúc, xử lý quay về, điều kiện xung đột và trường thông tin bổ sung. Chốt có cần lưu người ghi nhận. |
+| D3. Cư trú | **BE1 xác nhận quy tắc tạm vắng/quay về.** Cư dân tạm vắng vẫn thuộc căn và giữ loại cư trú. Ngày đi là ngày đầu tính vắng. Ngày thực tế quay về là ngày đầu tính có mặt. Ngày dự kiến về để tham khảo. | Chuyển căn, chuyển đi, khai tử, lịch sử liên kết căn và yêu cầu ghi người thao tác vẫn là các quyết định riêng. API chờ D2. |
 | D4. Căn đang sử dụng và căn đủ điều kiện thu phí | Dùng `id`, `apartmentCode`, `areaM2` làm dữ liệu căn cơ bản. Xác định riêng trạng thái sử dụng, số người hiện diện và phạm vi thu của từng khoản theo kỳ. | BE1, BE2, BE3 chốt căn trống có thuộc kỳ thu cụ thể hay không, ngày hiệu lực và dữ liệu chụp tại kỳ. |
 
 Nếu nhóm chọn chờ duyệt, phải ghi `is_active=false` một cách tường minh khi tiếp nhận vì schema mặc định `TRUE`. D1 cần chốt cách phân biệt hồ sơ chờ duyệt với tài khoản đã bị khóa. Chính sách thu hồi JWT sau khi đổi mật khẩu vẫn chờ D1. API đăng nhập trả 401 theo `ErrorResponse` khi thông tin xác thực sai hoặc tài khoản chưa hoạt động.
@@ -34,7 +34,7 @@ Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hi
 
 ## 3. Ma trận hợp đồng dự kiến
 
-Bốn endpoint tài khoản đã mở theo mục 8. Service căn hộ và cư dân đã sẵn sàng theo mục 9. Các endpoint căn hộ, cư dân và biến động dưới đây vẫn là hợp đồng thiết kế. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service lấy `username` từ principal cho thao tác hồ sơ và nhật ký.
+Bốn endpoint tài khoản đã mở theo mục 8. Service căn hộ và cư dân đã sẵn sàng theo mục 9. Mục 10 ghi service lịch sử, tạm vắng, quay về và truy vấn hiện diện. Các endpoint căn hộ, cư dân và biến động vẫn chờ D2. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service hồ sơ lấy `username` từ principal. Việc ghi người thao tác vào nhật ký cư trú chờ nhóm quyết định.
 
 | Use case | HTTP | Request → response | Controller dự kiến | Service dự kiến | Quyền cần có | Lỗi dự kiến | Bên dùng |
 |---|---|---|---|---|---|---|---|
@@ -52,8 +52,8 @@ Bốn endpoint tài khoản đã mở theo mục 8. Service căn hộ và cư d�
 | Xem cư dân theo id | `GET /api/residents/{id}` | id cư dân → 200 `ResidentResponse` | `ResidentController.getResident(Long id)` | `ResidentResponse ResidentService.getResident(Long id)` | Quyền xem hồ sơ cư dân theo D2 | 400, 401, 403, 404 | FE |
 | Tạo hồ sơ cư dân | `POST /api/residents` | `ResidentCreateRequest` → 201 `ResidentResponse` | `ResidentController.createResident(ResidentCreateRequest request)` | `ResidentResponse ResidentService.createResident(ResidentCreateRequest request)` | Quyền ghi hồ sơ cư dân theo D2 | 400, 401, 403, 404 căn chưa có | FE |
 | Sửa hồ sơ cư dân | `PATCH /api/residents/{id}` | id + `ResidentUpdateRequest` → 200 `ResidentResponse` | `ResidentController.updateResident(Long id, ResidentUpdateRequest request)` | `ResidentResponse ResidentService.updateResident(Long id, ResidentUpdateRequest request)` | Quyền ghi hồ sơ cư dân theo D2 | 400, 401, 403, 404 | FE |
-| Ghi biến động, gồm tạm trú và tạm vắng | `POST /api/residents/{residentId}/residency-events` | id cư dân + `ResidencyEventRequest` → 201 `ResidencyEventResponse` | `ResidencyEventController.recordEvent(Principal principal, Long residentId, ResidencyEventRequest request)` | `ResidencyEventResponse ResidencyEventService.recordEvent(String actorUsername, Long residentId, ResidencyEventRequest request)` | Quyền ghi biến động theo D2–D3 | 400 loại/ngày sai, 401, 403, 404, 409 nếu xung đột nghiệp vụ đã chốt | FE |
-| Xem lịch sử biến động | `GET /api/residents/{residentId}/residency-events?page=0&size=20` | id cư dân + phân trang → 200 `PageResponse<ResidencyEventResponse>` | `ResidencyEventController.listEvents(Long residentId, Pageable pageable)` | `PageResponse<ResidencyEventResponse> ResidencyEventService.listEvents(Long residentId, Pageable pageable)` | Quyền đọc nhật ký theo D2 | 400, 401, 403, 404 cư dân chưa có | FE, BE3 review nhu cầu tổng hợp |
+| Ghi tạm vắng hoặc quay về | `POST /api/residents/{residentId}/residency-events` | id cư dân + `ResidencyEventRequest` → 201 `ResidencyEventResponse` | `ResidencyEventController.recordEvent(Principal principal, Long residentId, ResidencyEventRequest request)` | `ResidencyEventResponse ResidencyEventService.recordEvent(Long residentId, ResidencyEventRequest request)` | Quyền ghi biến động chờ D2 | 400 loại/ngày sai, 401, 403, 404, 409 nếu xung đột nghiệp vụ đã chốt | FE |
+| Xem lịch sử biến động | `GET /api/residents/{residentId}/residency-events?page=0&size=20` | id cư dân + phân trang → 200 `PageResponse<ResidencyEventResponse>` | `ResidencyEventController.listEvents(Long residentId, Pageable pageable)` | `PageResponse<ResidencyEventResponse> ResidencyEventService.listEvents(Long residentId, Pageable pageable)` | Quyền đọc nhật ký chờ D2 | 400, 401, 403, 404 cư dân chưa có | FE, BE3 review nhu cầu tổng hợp |
 
 Chữ ký query đề xuất dùng `@RequestParam(required = false)` cho `apartmentCode` và `@RequestParam` bắt buộc cho `apartmentId`. Các id từ path/query là số nguyên dương. Đề xuất trang bắt đầu từ 0, mặc định 20, giới hạn 100, căn hộ và cư dân xếp `id ASC`, biến động xếp `createdAt DESC, id DESC`. Kiểm tra query trước khi chuyển sang `Pageable` nếu cần trả 400 cho chỉ số âm hoặc kích thước ngoài giới hạn. Bỏ query `apartmentCode` để liệt kê toàn bộ. Nếu có mã, tìm khớp chính xác. Mã không khớp trả trang rỗng, căn tồn tại nhưng chưa có cư dân cũng trả trang rỗng.
 
@@ -143,14 +143,14 @@ Response 201 hoặc payload một mục trong `GET /api/residents?apartmentId=42
 
 ### Biến động
 
-`POST /api/residents/73/residency-events` với ví dụ tạm vắng. Schema hiện lưu được các loại `TAM_TRU`, `TAM_VANG`, `CHUYEN_DEN`, `CHUYEN_DI`. DTO nhận loại và ngày bắt đầu, service tính năng sẽ xác nhận loại, thứ tự ngày, khoảng trùng và cách cập nhật trạng thái theo D3. Danh tính người thao tác đến từ principal. Cấu trúc response 201 cũng là một mục trong trang lịch sử.
+`POST /api/residents/73/residency-events` chờ D2. `expectedReturnDate` là ngày dự kiến. `endDate` trong response của đợt mới chỉ có ngày về thực tế sau khi ghi `QUAY_VE`. Xem mục 10 về lịch sử cũ.
 
 ~~~json
-{"changeType":"TAM_VANG","startDate":"2026-12-07","endDate":"2026-12-10","reason":"Ví dụ tạm vắng"}
+{"changeType":"TAM_VANG","startDate":"2026-11-10","expectedReturnDate":"2026-11-11","reason":"Ví dụ tạm vắng"}
 ~~~
 
 ~~~json
-{"id":114,"residentId":73,"changeType":"TAM_VANG","startDate":"2026-12-07","endDate":"2026-12-10","reason":"Ví dụ tạm vắng","createdAt":"2026-12-07T09:30:00"}
+{"id":114,"residentId":73,"changeType":"TAM_VANG","startDate":"2026-11-10","endDate":null,"reason":"Ví dụ tạm vắng","createdAt":"2026-11-10T09:30:00","expectedReturnDate":"2026-11-11"}
 ~~~
 
 ### Lỗi và dữ liệu rỗng
@@ -240,7 +240,7 @@ Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
     Select-Object LocalAddress, LocalPort, OwningProcess
 ~~~
 
-4. Script chạy `contextLoads` theo mặc định, `AccountFlowTests` với `-AccountFlows`, hoặc `ApartmentResidentTests` khi có `-ResidenceFlows`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
+4. Script chạy `contextLoads` theo mặc định, `AccountFlowTests` với `-AccountFlows`, `ApartmentResidentTests` với `-ResidenceFlows`, hoặc `ResidencyEventTests` khi có `-ResidencyEvents`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
 
 <details>
 <summary>PowerShell để khởi tạo và kiểm thử</summary>
@@ -251,7 +251,8 @@ param(
     [string]$MysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin',
     [string]$JdkHome = $env:JAVA_HOME,
     [switch]$AccountFlows,
-    [switch]$ResidenceFlows
+    [switch]$ResidenceFlows,
+    [switch]$ResidencyEvents
 )
 
 $ErrorActionPreference = 'Stop'
@@ -295,6 +296,7 @@ $originalMavenEnv = @{
     SPRING_DATASOURCE_PASSWORD = $env:SPRING_DATASOURCE_PASSWORD
     BE1_ACCOUNT_TEST_DB = $env:BE1_ACCOUNT_TEST_DB
     BE1_RESIDENCE_TEST_DB = $env:BE1_RESIDENCE_TEST_DB
+    BE1_EVENT_TEST_DB = $env:BE1_EVENT_TEST_DB
 }
 $client = @('--no-defaults', '--protocol=TCP', '--host=127.0.0.1', "--port=$port", '--connect-timeout=4', '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names')
 
@@ -360,7 +362,7 @@ try {
     $null = & $mysql @client --user=root "--execute=$testSchema"
     if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated schema failed.' }
     $appSql = "CREATE USER '$appUser'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD; GRANT SELECT ON $db.* TO '$appUser'@'127.0.0.1';"
-    if ($AccountFlows -or $ResidenceFlows) {
+    if ($AccountFlows -or $ResidenceFlows -or $ResidencyEvents) {
         $seed = [IO.File]::ReadAllText((Join-Path $worktree 'database/seed_data.sql'))
         if ([regex]::Matches($seed, $usePattern).Count -ne 1) { throw 'Unexpected database declarations in seed_data.sql.' }
         $testSeed = [regex]::Replace($seed, $usePattern, "USE $db;")
@@ -370,7 +372,14 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated seed failed.' }
         $appSql += " GRANT UPDATE ON $db.users TO '$appUser'@'127.0.0.1';"
     }
-    if ($ResidenceFlows) {
+    if ($ResidencyEvents) {
+        $migration = [IO.File]::ReadAllText((Join-Path $worktree 'database/migrations/001_residency_absences.sql'))
+        $migration | & $mysql @client --user=root "--database=$db"
+        if ($LASTEXITCODE -ne 0) { throw 'Applying the residency migration to the isolated database failed.' }
+        $appSql += " GRANT INSERT, UPDATE ON $db.residency_logs TO '$appUser'@'127.0.0.1';"
+        $appSql += " GRANT INSERT, UPDATE ON $db.residency_absences TO '$appUser'@'127.0.0.1';"
+    }
+    if ($ResidenceFlows -or $ResidencyEvents) {
         $appSql += " GRANT INSERT, UPDATE ON $db.apartments TO '$appUser'@'127.0.0.1';"
         $appSql += " GRANT INSERT, UPDATE ON $db.residents TO '$appUser'@'127.0.0.1';"
     }
@@ -380,15 +389,17 @@ try {
 
     $env:MYSQL_PWD = $appPassword
     $tableCount = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();'
-    if ($LASTEXITCODE -ne 0 -or $tableCount -ne '9') { throw 'The application account could not see all nine test tables.' }
+    $expectedTables = if ($ResidencyEvents) { '10' } else { '9' }
+    if ($LASTEXITCODE -ne 0 -or $tableCount -ne $expectedTables) { throw 'Unexpected isolated table count.' }
     $env:BE1_ACCOUNT_TEST_DB = if ($AccountFlows) { $db }
     $env:BE1_RESIDENCE_TEST_DB = if ($ResidenceFlows) { $db }
-    if ($AccountFlows -or $ResidenceFlows) {
+    $env:BE1_EVENT_TEST_DB = if ($ResidencyEvents) { $db }
+    if ($AccountFlows -or $ResidenceFlows -or $ResidencyEvents) {
         $grants = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SHOW GRANTS FOR CURRENT_USER;'
         if ($LASTEXITCODE -ne 0) { throw 'Reading isolated test grants failed.' }
         $grants | Write-Host
     }
-    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, account flows: $AccountFlows, residence flows: $ResidenceFlows. Logs: $testRoot"
+    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, $expectedTables tables, account flows: $AccountFlows, residence flows: $ResidenceFlows, residency events: $ResidencyEvents. Logs: $testRoot"
 
     $env:MYSQL_PWD = $null
     $env:SPRING_DATASOURCE_URL = ('jdbc:mysql://127.0.0.1:{0}/{1}?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true' -f $port, $db)
@@ -397,7 +408,9 @@ try {
     $env:JAVA_HOME = $JdkHome
     Push-Location (Join-Path $worktree 'backend')
     try {
-        if ($ResidenceFlows) {
+        if ($ResidencyEvents) {
+            Invoke-MavenTest 'residency-events' @('-Dtest=ResidencyEventTests')
+        } elseif ($ResidenceFlows) {
             Invoke-MavenTest 'apartment-resident-flows' @('-Dtest=ApartmentResidentTests')
         } elseif ($AccountFlows) {
             Invoke-MavenTest 'account-flows' @('-Dtest=AccountFlowTests')
@@ -505,7 +518,7 @@ MySQL 8.4.13 riêng, dữ liệu từ seed và JDK 25.0.3 biên dịch theo `rel
 |---|---|---|
 | Căn hộ | `ApartmentService` liệt kê, lọc chính xác theo mã, xem theo id, tạo và sửa các trường cơ bản. | `GET /api/apartments`, `GET /api/apartments/{id}`, `POST /api/apartments`, `PATCH /api/apartments/{id}` pending D2. |
 | Cư dân | `ResidentService` liệt kê theo id căn, xem theo id, tạo hồ sơ tại căn đã tồn tại và sửa thông tin cơ bản. | `GET /api/residents`, `GET /api/residents/{id}`, `POST /api/residents`, `PATCH /api/residents/{id}` pending D2. |
-| Biến động | Giữ hợp đồng thiết kế hiện có. | Tạo và đọc nhật ký pending D2/D3. |
+| Biến động | Xem mục 10 về service lịch sử, tạm vắng và quay về. | Route ghi và đọc lịch sử pending D2. |
 
 Chưa có ánh xạ quyền đọc hoặc ghi theo vai trò. `ApartmentController` và `ResidentController` chờ D2. Với tám route CRUD trên, filter trả 401 khi thiếu token và Spring MVC trả 404 khi có JWT hợp lệ vì chưa có handler. Sau khi D2 được ghi nhận, nối controller vào các service, kiểm tra account có quyền, account thiếu quyền và request thiếu token. Các mã 200/201/400/403/404/409 trong ma trận mục 3 mô tả hợp đồng mục tiêu.
 
@@ -529,7 +542,7 @@ Cả hai danh sách dùng thứ tự `id ASC`, trang đầu là 0, mặc định
 
 - Tái dùng ràng buộc MySQL `UNIQUE` của mã căn và CCCD, cùng khóa ngoại `residents.apartment_id`. Khi nối HTTP, lỗi ràng buộc unique trả 409 qua bộ xử lý lỗi hiện có. Cột CCCD là `VARCHAR(20) UNIQUE` cho phép nhiều `NULL`. DTO ghi giữ CCCD dạng chuỗi để bảo toàn số 0 đầu, bỏ qua CCCD vắng hoặc `null` khi PATCH, và từ chối chuỗi trắng. Response cư dân và bản tóm tắt căn không có CCCD. D2 vẫn cần chốt quyền thao tác với dữ liệu này trước khi mở route.
 - Schema được giữ nguyên. Khi tạo bản ghi, các cột ngoài DTO dùng mặc định hiện có của schema. PATCH căn hoặc cư dân không cập nhật trạng thái cư trú hay sử dụng căn. Không có thao tác xóa trong phạm vi này. Schema hiện có các khóa ngoại xóa dây chuyền, nên mọi đề xuất xóa sau này cần bảo toàn nhật ký cư trú và dữ liệu thu phí.
-- **D3** cần chốt ngày hiệu lực chuyển căn và biến động, cách đóng đợt tạm vắng, và cách đếm người theo hai chỉ tiêu thuộc căn và đang hiện diện. Danh sách hiện lọc theo liên kết `apartment_id`, gồm cả bản ghi tạm vắng nếu vẫn còn liên kết, và không tính số người hiện diện.
+- **D3** đã có quy tắc tạm vắng/quay về BE1 xác nhận ở mục 10. Danh sách cư dân mục 9 vẫn lọc theo liên kết `apartment_id`. Chính sách chuyển căn, chuyển đi và khai tử cần quyết định riêng.
 - **D4** cần chốt căn trống có thuộc phạm vi từng khoản thu và kỳ thu hay không, cùng thời điểm chụp dữ liệu. Service không suy ra trạng thái căn từ số người hiện diện và không đưa quyết định thu phí vào `ApartmentSummary`.
 
 ### Kiểm thử với MySQL riêng
@@ -540,3 +553,57 @@ Lấy script trong mục 6, chạy tại thư mục gốc của nhánh với `-A
 |---|---|
 | `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ApartmentResidentTests' test` | **10/10 đạt**. Kiểm tra tìm mã, phân trang, tóm tắt, ghi dữ liệu, diện tích sai, mã căn/CCCD trùng, căn không tồn tại, khóa ngoại MySQL và tám route pending qua filter chain thật. |
 | `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **25/25 đạt** trên MySQL 8.4.13. Không có test lỗi hoặc bị bỏ qua. Instance test đã dừng. |
+
+## 10. Prompt 4 | Lịch sử cư trú, tạm vắng và quay về
+
+**PR 4 phụ thuộc PR 3.** Base review tạm là `feat/be1-apartments-residents` tại `d617eaa`. Head là `feat/be1-residency-events`. Đổi base review sang `develop` sau khi PR 3 đã merge và PR 4 được đồng bộ.
+
+**D3 — BE1 xác nhận quy tắc tạm vắng/quay về.** Cư dân giữ nguyên liên kết căn và loại cư trú. Khoảng vắng tính từ ngày đi đến hết ngày trước ngày thực tế quay về. Ngày dự kiến chỉ để tham khảo. Quay về cùng ngày tạo khoảng vắng rỗng.
+
+| Chức năng | Hợp đồng service |
+|---|---|
+| Lịch sử theo `residentId` | `ResidencyEventService.listEvents` dùng trang từ 0, mặc định 20, tối đa 100, sắp `createdAt DESC, id DESC`. Cư dân không tồn tại phát sinh 404. Cư dân chưa có lịch sử nhận trang rỗng. |
+| Ghi tạm vắng hoặc quay về | `recordEvent` nhận `TAM_VANG` với ngày đi ở `startDate` và `expectedReturnDate` tùy chọn. Với `QUAY_VE`, `startDate` là ngày về thực tế. Ngày dự kiến hoặc ngày thực tế trước ngày đi phát sinh 400. Đợt vắng chồng lấn hoặc quay về khi không có đợt đang mở phát sinh 409. |
+| Hiện diện theo ngày | BE3 gọi trực tiếp `getPresence(apartmentId, date)`. Kết quả gồm số thuộc căn, có mặt và tạm vắng. Service dùng các liên kết căn hiện tại, trừ bản ghi có trạng thái `DA_CHUYEN_DI` đã có. Truy vấn hồi tố riêng phần vắng mặt trong tập cư dân đó. |
+| HTTP | GET và POST `/api/residents/{residentId}/residency-events` vẫn chờ D2. Hiện diện theo ngày là service nội bộ. |
+
+### Schema và giao dịch
+
+Schema gốc dùng `residents.residency_status` cho cả loại cư trú và trạng thái legacy `TAM_VANG`. Log chỉ có `end_date` chưa phân biệt ngày dự kiến và ngày về thực tế, và thiếu loại `QUAY_VE`. [Migration 001](../../database/migrations/001_residency_absences.sql) bổ sung loại sự kiện đó, chỉ mục lịch sử và bảng `residency_absences` liên kết hai log qua khóa ngoại. Bảng mới lưu ngày dự kiến riêng. Ngày thực tế lấy từ log quay về. Chạy migration một lần bằng tài khoản nâng cấp schema trên database được chọn. Database mới nạp `schema.sql` trước. Hibernate giữ `ddl-auto=none`.
+
+Mỗi lần ghi khóa hàng cư dân, lưu log và cập nhật đợt vắng trong cùng transaction. Đợt đóng khi đã liên kết log quay về. Trạng thái tại ngày truy vấn được tính từ khoảng vắng đã lưu. `apartment_id` và loại cư trú được giữ nguyên. History giữ `end_date` cũ và đánh dấu `legacyAbsence: true` với log vắng chưa liên kết. FE chỉ đọc `endDate` của đợt vắng mới là ngày thực tế. Service báo xung đột khi dữ liệu vắng cũ chưa xác minh làm kết quả hiện diện không chắc chắn. Cần xác minh loại cư trú và mốc quay về trước khi chuyển đổi dữ liệu cũ.
+
+### Ví dụ căn 1002 cho FE và BE3
+
+Fixture dùng căn `id=42`, mã `1002` và hai cư dân. Một người đi ngày 10/11/2026, dự kiến về ngày 11 và thực tế về ngày 15.
+
+| Ngày | Thuộc căn | Có mặt | Tạm vắng |
+|---|---:|---:|---:|
+| 09/11 | 2 | 2 | 0 |
+| 10/11 | 2 | 1 | 1 |
+| 12/11 | 2 | 1 | 1 |
+| 15/11 | 2 | 2 | 0 |
+
+Sau khi ghi ngày thực tế quay về, truy vấn lại ngày 12 vẫn trả `(2, 1, 1)`. Hai kết quả để FE và BE3 đối chiếu:
+
+~~~json
+{"apartmentId":42,"date":"2026-11-12","members":2,"present":1,"absent":1}
+{"apartmentId":42,"date":"2026-11-15","members":2,"present":2,"absent":0}
+~~~
+
+Body quay về theo hợp đồng HTTP đang chờ D2:
+
+~~~json
+{"changeType":"QUAY_VE","startDate":"2026-11-15"}
+~~~
+
+Chuyển căn, chuyển đi, khai tử, lịch sử liên kết căn và chính sách thu phí căn trống vẫn là các quyết định riêng.
+
+### Kiểm thử MySQL biệt lập
+
+Lấy script mục 6 và dùng `-AccountFlows -ResidenceFlows -ResidencyEvents`. Script nạp schema và seed gốc, áp dụng migration vào database test bằng tài khoản thiết lập, rồi chạy riêng ca cư trú và toàn suite. Quyền ghi chỉ cấp cho các bảng test cần dùng. Fixture rollback sau các ca ghi.
+
+| Lệnh chạy từ `backend` ngày 08/12/2026 | Kết quả |
+|---|---|
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ResidencyEventTests' test` | **7/7 đạt**. Bao phủ căn 1002, dự kiến khác ngày thực tế, lịch sử rỗng/không tồn tại, thứ tự khi trùng thời điểm, quay về khi chưa có đợt mở, ngày sai/chồng lấn, dữ liệu cũ và rollback sau khi log cùng liên kết trạng thái đã ghi vào MySQL. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **32/32 đạt**, không lỗi và không bỏ qua ca nào. MySQL 8.4.13 test đã dừng. |

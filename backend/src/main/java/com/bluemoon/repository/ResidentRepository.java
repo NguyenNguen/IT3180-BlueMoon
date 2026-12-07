@@ -1,9 +1,13 @@
 package com.bluemoon.repository;
 
 import com.bluemoon.entity.Resident;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -25,6 +29,17 @@ public interface ResidentRepository extends JpaRepository<Resident, Long> {
     List<Resident> findByApartmentId(Long apartmentId);
 
     Page<Resident> findByApartmentId(Long apartmentId, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Resident> findForUpdateById(Long id);
+
+    @Query("""
+            select count(resident)
+            from Resident resident
+            where resident.apartment.id = :apartmentId
+              and (resident.residencyStatus is null or resident.residencyStatus <> 'DA_CHUYEN_DI')
+            """)
+    long countCurrentMembers(@Param("apartmentId") Long apartmentId);
 
     /**
      * Retrieves a resident by their Citizen Identity Card (CCCD) number.
