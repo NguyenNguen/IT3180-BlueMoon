@@ -35,6 +35,10 @@ public class ResidencyAbsence {
     @JoinColumn(name = "return_log_id", unique = true)
     private ResidencyLog returnEvent;
 
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "termination_log_id", unique = true)
+    private ResidencyLog terminationEvent;
+
     public ResidencyAbsence(ResidencyLog departure, LocalDate expectedReturnDate) {
         this.departure = departure;
         this.expectedReturnDate = expectedReturnDate;
@@ -42,5 +46,9 @@ public class ResidencyAbsence {
 
     public void close(ResidencyLog returnEvent) {
         this.returnEvent = returnEvent;
+    }
+
+    public void terminate(ResidencyLog terminationEvent) {
+        this.terminationEvent = terminationEvent;
     }
 }

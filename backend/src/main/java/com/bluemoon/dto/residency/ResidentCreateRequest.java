@@ -17,12 +17,12 @@ public record ResidentCreateRequest(
         @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
         @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 20) String cccd,
         @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 50) String relationshipToOwner,
-        @Pattern(regexp = "THUONG_TRU|TAM_TRU") String residencyStatus
+        @Pattern(regexp = "THUONG_TRU|TAM_TRU") String residencyStatus,
+        @NotNull LocalDate startDate,
+        @Pattern(regexp = "NAM|NU|KHAC") String gender,
+        @Size(max = 20) String phone,
+        @Size(max = 2000) String reason
 ) {
-    public ResidentCreateRequest(Long apartmentId, String fullName, LocalDate dateOfBirth, String cccd) {
-        this(apartmentId, fullName, dateOfBirth, cccd, null, null);
-    }
-
     @Override
     public String toString() {
         return "ResidentCreateRequest";

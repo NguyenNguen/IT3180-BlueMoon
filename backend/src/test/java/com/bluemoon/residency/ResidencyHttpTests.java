@@ -52,9 +52,13 @@ class ResidencyHttpTests {
                 .update();
         fixtureInserted = true;
         jdbc.sql("""
-                INSERT INTO residents (id, apartment_id, full_name, cccd, relationship_to_owner, residency_status)
-                VALUES (81, 42, 'Resident A', '000000000081', 'Con', 'TAM_TRU'),
-                       (82, 42, 'Resident B', NULL, 'Chủ hộ', 'THUONG_TRU')
+                INSERT INTO residents (id, apartment_id, full_name, cccd, relationship_to_owner, residency_status, move_in_date)
+                VALUES (81, 42, 'Resident A', '000000000081', 'Con', 'TAM_TRU', '2026-11-01'),
+                       (82, 42, 'Resident B', NULL, 'Chủ hộ', 'THUONG_TRU', '2026-11-01')
+                """).update();
+        jdbc.sql("""
+                INSERT INTO residency_memberships (resident_id, apartment_id, start_date)
+                SELECT id, apartment_id, move_in_date FROM residents WHERE apartment_id = 42
                 """).update();
     }
 
@@ -67,6 +71,8 @@ class ResidencyHttpTests {
                     JOIN residents r ON r.id = departure.resident_id
                     WHERE r.apartment_id = 42
                     """).update();
+            jdbc.sql("DELETE FROM residency_logs WHERE apartment_id = 42").update();
+            jdbc.sql("DELETE FROM residency_memberships WHERE apartment_id = 42").update();
             jdbc.sql("DELETE FROM apartments WHERE id = 42").update();
         }
     }
@@ -94,7 +100,7 @@ class ResidencyHttpTests {
         assertError(401, request("GET", "/api/apartments", null, null));
         assertError(401, request("GET", "/api/apartments", "pending_user", null));
         assertError(401, request("PATCH", "/api/residents/81", null, "{\"fullName\":\"Edited\"}"));
-        assertError(403, request("GET", "/api/apartments", "manager1", null));
+        assertThat(request("GET", "/api/apartments", "manager1", null).statusCode()).isEqualTo(200);
         assertError(403, request("GET", "/api/apartments", "admin", null));
         assertError(403, request("GET", "/api/residents/81", "ketoan1", null));
         assertError(403, request("GET", "/api/residents?apartmentId=42", "admin", null));
@@ -222,17 +228,15 @@ class ResidencyHttpTests {
     }
 
     @Test
-    void httpKeepsUnapprovedOperationsClosed() throws Exception {
-        assertError(405, request("POST", "/api/apartments", "admin", "{}"));
-        assertError(404, request("GET", "/api/apartments/42", "ketoan1", null));
-        assertError(404, request("PATCH", "/api/apartments/42", "manager1", "{}"));
-        assertError(405, request("POST", "/api/residents", "manager1", "{}"));
-        assertError(405, request("GET", "/api/residents/81/residency-events", "manager1", null));
-
-        for (String type : new String[]{"TAM_TRU", "CHUYEN_DI", "KHAI_TU"}) {
-            assertError(400, request("POST", "/api/residents/81/residency-events", "manager1",
-                    "{\"changeType\":\"" + type + "\",\"startDate\":\"2026-11-10\"}"));
-        }
+    void managerCanReadAndPatchApartmentAndReadHistoryWhileOtherRolesAreDenied() throws Exception {
+        assertError(403, request("POST", "/api/apartments", "admin", "{}"));
+        assertError(403, request("GET", "/api/apartments/42", "ketoan1", null));
+        assertError(403, request("PATCH", "/api/apartments/42", "ketoan1", "{}"));
+        assertError(403, request("POST", "/api/residents", "ketoan1", "{}"));
+        assertError(403, request("GET", "/api/residents/81/residency-events", "ketoan1", null));
+        assertThat(request("GET", "/api/apartments/42", "manager1", null).statusCode()).isEqualTo(200);
+        assertThat(request("PATCH", "/api/apartments/42", "manager1", "{\"floor\":11}").statusCode()).isEqualTo(200);
+        assertThat(request("GET", "/api/residents/81/residency-events", "manager1", null).statusCode()).isEqualTo(200);
         assertThat(events.listEvents(81L, Pageable.unpaged()).items()).isEmpty();
     }
 

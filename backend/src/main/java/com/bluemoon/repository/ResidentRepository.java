@@ -35,12 +35,10 @@ public interface ResidentRepository extends JpaRepository<Resident, Long> {
     Optional<Resident> findForUpdateById(@Param("id") Long id);
 
     @Query("""
-            select count(resident)
-            from Resident resident
-            where resident.apartment.id = :apartmentId
-              and (resident.residencyStatus is null or resident.residencyStatus <> 'DA_CHUYEN_DI')
+            select r from Resident r where r.apartment.id = :apartmentId
+              and (r.residencyStatus is null or r.residencyStatus not in ('DA_CHUYEN_DI', 'DA_KHAI_TU'))
             """)
-    long countCurrentMembers(@Param("apartmentId") Long apartmentId);
+    Page<Resident> findAssignedResidents(Long apartmentId, Pageable pageable);
 
     /**
      * Retrieves a resident by their Citizen Identity Card (CCCD) number.

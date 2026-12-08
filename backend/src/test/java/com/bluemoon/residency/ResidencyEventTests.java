@@ -46,18 +46,23 @@ class ResidencyEventTests {
     void countsPresenceByActualDatesWithoutRewritingPastDaysOrChangingResidencyType() {
         jdbc.sql("INSERT INTO apartments (id, apartment_code, floor, area_m2) VALUES (42, '1002', 10, 70.50)").update();
         jdbc.sql("""
-                INSERT INTO residents (id, apartment_id, full_name, residency_status)
-                VALUES (81, 42, 'Temporary resident', 'TAM_TRU'), (82, 42, 'Permanent resident', 'THUONG_TRU')
+                INSERT INTO residents (id, apartment_id, full_name, residency_status, move_in_date)
+                VALUES (81, 42, 'Temporary resident', 'TAM_TRU', '2026-11-01'),
+                       (82, 42, 'Permanent resident', 'THUONG_TRU', '2026-11-01')
+                """).update();
+        jdbc.sql("""
+                INSERT INTO residency_memberships (resident_id, apartment_id, start_date)
+                SELECT id, apartment_id, move_in_date FROM residents WHERE id IN (81, 82)
                 """).update();
 
-        var departure = events.recordEvent(81L, absence(10, 11));
+        var departure = recordEvent(81L, absence(10, 11));
         assertThat(departure.expectedReturnDate()).isEqualTo(day(11));
         assertThat(departure.endDate()).isNull();
         assertThat(events.getPresence(42L, day(9))).isEqualTo(new ApartmentPresenceResponse(42L, day(9), 2, 2, 0));
         assertThat(events.getPresence(42L, day(10))).isEqualTo(new ApartmentPresenceResponse(42L, day(10), 2, 1, 1));
         assertThat(events.getPresence(42L, day(12))).isEqualTo(new ApartmentPresenceResponse(42L, day(12), 2, 1, 1));
 
-        var returned = events.recordEvent(81L, returning(15));
+        var returned = recordEvent(81L, returning(15));
         entityManager.flush();
         entityManager.clear();
         assertThat(returned.changeType()).isEqualTo("QUAY_VE");
@@ -87,8 +92,8 @@ class ResidencyEventTests {
 
     @Test
     void ordersSameDayEventsAndPaginatesByCreationTimeThenId() {
-        var departure = events.recordEvent(1L, absence(10, null));
-        var returned = events.recordEvent(1L, returning(10));
+        var departure = recordEvent(1L, absence(10, null));
+        var returned = recordEvent(1L, returning(10));
         entityManager.flush();
         jdbc.sql("""
                 UPDATE residency_logs SET created_at = '2026-11-10 08:00:00'
@@ -106,20 +111,20 @@ class ResidencyEventTests {
 
     @Test
     void rejectsReturnWithoutAnOpenAbsence() {
-        assertThatThrownBy(() -> events.recordEvent(1L, returning(15)))
+        assertThatThrownBy(() -> recordEvent(1L, returning(15)))
                 .isInstanceOf(DuplicateResourceException.class);
         assertThat(events.listEvents(1L, Pageable.unpaged()).items()).isEmpty();
     }
 
     @Test
     void rejectsOverlapsAndInvalidDates() {
-        events.recordEvent(1L, absence(10, null));
-        assertThatThrownBy(() -> events.recordEvent(1L, absence(11, null)))
+        recordEvent(1L, absence(10, null));
+        assertThatThrownBy(() -> recordEvent(1L, absence(11, null)))
                 .isInstanceOf(DuplicateResourceException.class);
-        assertThatThrownBy(() -> events.recordEvent(1L, returning(9))).isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> events.recordEvent(2L, absence(10, 9))).isInstanceOf(BadRequestException.class);
-        events.recordEvent(1L, returning(15));
-        assertThatThrownBy(() -> events.recordEvent(1L, absence(12, null)))
+        assertThatThrownBy(() -> recordEvent(1L, returning(9))).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> recordEvent(2L, absence(10, 9))).isInstanceOf(BadRequestException.class);
+        recordEvent(1L, returning(15));
+        assertThatThrownBy(() -> recordEvent(1L, absence(12, null)))
                 .isInstanceOf(DuplicateResourceException.class);
         assertThat(events.listEvents(1L, Pageable.unpaged()).totalElements()).isEqualTo(2);
     }
@@ -135,12 +140,30 @@ class ResidencyEventTests {
     }
 
     @Test
+    void honorsImportedMoveOutDateAndRequiresReconciliationWhenTheStartDateIsUnknown() {
+        var beforeMove = LocalDate.of(2026, 8, 14);
+        var moveOut = beforeMove.plusDays(1);
+        assertThat(events.getPresence(4L, beforeMove))
+                .isEqualTo(new ApartmentPresenceResponse(4L, beforeMove, 2, 2, 0));
+        assertThat(events.getPresence(4L, moveOut))
+                .isEqualTo(new ApartmentPresenceResponse(4L, moveOut, 1, 1, 0));
+
+        jdbc.sql("""
+                INSERT INTO residents (id, apartment_id, full_name, residency_status)
+                VALUES (81, 4, 'Legacy resident with unknown start date', 'THUONG_TRU')
+                """).update();
+        assertThat(events.listEvents(81L, Pageable.unpaged()).items()).isEmpty();
+        assertThatThrownBy(() -> events.getPresence(4L, moveOut)).isInstanceOf(DuplicateResourceException.class);
+        assertThatThrownBy(() -> recordEvent(81L, absence(10, null))).isInstanceOf(DuplicateResourceException.class);
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void rollsBackHistoryAndPresenceStateAfterWritesHaveReachedMysql() {
         var transaction = new TransactionTemplate(transactionManager);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            var departure = events.recordEvent(1L, absence(10, null));
-            var returned = events.recordEvent(1L, returning(15));
+            var departure = recordEvent(1L, absence(10, null));
+            var returned = recordEvent(1L, returning(15));
             entityManager.flush();
 
             assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_logs WHERE resident_id = 1")
@@ -153,7 +176,11 @@ class ResidencyEventTests {
         assertThat(events.listEvents(1L, Pageable.unpaged()).items()).isEmpty();
         assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_absences").query(Long.class).single()).isZero();
         assertThat(events.getPresence(1L, day(12))).isEqualTo(new ApartmentPresenceResponse(1L, day(12), 1, 1, 0));
-        assertThatThrownBy(() -> events.recordEvent(1L, returning(15))).isInstanceOf(DuplicateResourceException.class);
+        assertThatThrownBy(() -> recordEvent(1L, returning(15))).isInstanceOf(DuplicateResourceException.class);
+    }
+
+    private ResidencyEventResponse recordEvent(Long residentId, ResidencyEventRequest request) {
+        return events.recordEvent(residentId, request, "manager1");
     }
 
     private static LocalDate day(int value) {

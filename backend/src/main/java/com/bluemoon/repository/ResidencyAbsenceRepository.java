@@ -13,11 +13,9 @@ import java.util.Optional;
 
 public interface ResidencyAbsenceRepository extends JpaRepository<ResidencyAbsence, Long> {
 
-    Optional<ResidencyAbsence> findByDepartureResidentIdAndReturnEventIsNull(Long residentId);
+    Optional<ResidencyAbsence> findByDepartureResidentIdAndReturnEventIsNullAndTerminationEventIsNull(Long residentId);
 
-    boolean existsByDepartureResidentIdAndReturnEventStartDateAfter(Long residentId, LocalDate date);
-
-    @EntityGraph(attributePaths = "returnEvent")
+    @EntityGraph(attributePaths = {"returnEvent", "terminationEvent"})
     List<ResidencyAbsence> findByIdIn(Collection<Long> ids);
 
     @Query("""
@@ -26,10 +24,13 @@ public interface ResidencyAbsenceRepository extends JpaRepository<ResidencyAbsen
             join absence.departure departed
             join departed.resident resident
             left join absence.returnEvent returned
-            where resident.apartment.id = :apartmentId
-              and (resident.residencyStatus is null or resident.residencyStatus <> 'DA_CHUYEN_DI')
-              and departed.startDate <= :date
+            left join absence.terminationEvent terminated
+            where departed.apartment.id = :apartmentId and departed.startDate <= :date
               and (returned.id is null or returned.startDate > :date)
+              and (terminated.id is null or terminated.startDate > :date)
+              and exists (select m.id from ResidencyMembership m
+                  where m.resident = resident and m.apartment.id = :apartmentId and m.startDate <= :date
+                    and (m.endDate is null or m.endDate > :date))
             """)
     long countAbsentOn(@Param("apartmentId") Long apartmentId, @Param("date") LocalDate date);
 }

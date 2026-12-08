@@ -27,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,7 +56,8 @@ class ApartmentResidentTests {
     @Test
     void findsTheExactCodeAndSeparatesTheBillingSummary() {
         var match = apartments.listApartments("1002", Pageable.unpaged());
-        assertThat(match.items()).containsExactly(new ApartmentResponse(42L, "1002", 10, new BigDecimal("70.50")));
+        assertThat(match.items()).containsExactly(new ApartmentResponse(
+                42L, "1002", 10, new BigDecimal("70.50"), "RESIDENTIAL", "VACANT", null, null));
         assertThat(match.page()).isZero();
         assertThat(match.size()).isEqualTo(20);
         assertThat(match.totalElements()).isEqualTo(1);
@@ -133,10 +135,9 @@ class ApartmentResidentTests {
     @Test
     void createsAndEditsResidentsAndKeepsCccdOutOfResponses() {
         var dateOfBirth = LocalDate.of(1994, 1, 1);
-        var first = residents.createResident(new ResidentCreateRequest(
-                42L, "Resident A", dateOfBirth, "0000123", "Con", "TAM_TRU"));
-        var second = residents.createResident(new ResidentCreateRequest(42L, "Resident B", null, null));
-        residents.createResident(new ResidentCreateRequest(42L, "Resident C", null, null));
+        var first = createResident(42L, "Resident A", dateOfBirth, "0000123", "Con", "TAM_TRU");
+        var second = createResident(42L, "Resident B", null, null, null, null);
+        createResident(42L, "Resident C", null, null, null, null);
         var updated = residents.updateResident(first.id(), new ResidentUpdateRequest("Updated A", null, "0000456"));
         residents.updateResident(first.id(), new ResidentUpdateRequest(null, null, null));
         entityManager.flush();
@@ -167,7 +168,7 @@ class ApartmentResidentTests {
         assertThat(residents.listResidents(42L, Pageable.unpaged()).items()).isEmpty();
         assertThatThrownBy(() -> residents.listResidents(999L, Pageable.unpaged()))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> residents.createResident(new ResidentCreateRequest(999L, "Wrong unit", null, null)))
+        assertThatThrownBy(() -> createResident(999L, "Wrong unit", null, null, null, null))
                 .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> residents.getResident(999L)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> residents.updateResident(999L, new ResidentUpdateRequest("Missing", null, null)))
@@ -183,18 +184,22 @@ class ApartmentResidentTests {
 
     @Test
     void rejectsEventOnlyStatusAndBlankRelationshipOnResidentCreation() {
-        assertThatThrownBy(() -> residents.createResident(
-                new ResidentCreateRequest(42L, "Invalid status", null, null, null, "TAM_VANG")))
+        assertThatThrownBy(() -> createResident(42L, "Invalid status", null, null, null, "TAM_VANG"))
                 .isInstanceOf(ConstraintViolationException.class);
-        assertThatThrownBy(() -> residents.createResident(
-                new ResidentCreateRequest(42L, "Blank relationship", null, null, "  ", null)))
+        assertThatThrownBy(() -> createResident(42L, "Blank relationship", null, null, "  ", null))
                 .isInstanceOf(ConstraintViolationException.class);
     }
 
     @Test
     void databaseRejectsDuplicateCccd() {
-        assertThatThrownBy(() -> residents.createResident(
-                new ResidentCreateRequest(42L, "Duplicate CCCD", null, "001085000101")))
+        assertThatThrownBy(() -> createResident(42L, "Duplicate CCCD", null, "001085000101", null, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private ResidentResponse createResident(Long apartmentId, String name, LocalDate birthDate, String cccd,
+                                            String relationship, String status) {
+        var request = new ResidentCreateRequest(apartmentId, name, birthDate, cccd, relationship, status,
+                LocalDate.of(2026, 11, 1), null, null, null);
+        return residents.createResident(request, UUID.randomUUID(), "manager1");
     }
 }

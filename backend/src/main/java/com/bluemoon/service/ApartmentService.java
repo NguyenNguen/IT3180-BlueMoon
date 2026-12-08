@@ -54,8 +54,10 @@ public class ApartmentService {
                 .apartmentCode(request.apartmentCode())
                 .floor(request.floor())
                 .areaM2(request.areaM2())
-                .apartmentType("RESIDENTIAL")
-                .status("OCCUPIED")
+                .apartmentType(request.apartmentType() == null ? "RESIDENTIAL" : request.apartmentType())
+                .status(request.status() == null ? "OCCUPIED" : request.status())
+                .ownerName(optionalText(request.ownerName()))
+                .ownerPhone(optionalText(request.ownerPhone()))
                 .build();
         return toResponse(apartmentRepository.save(apartment));
     }
@@ -71,6 +73,18 @@ public class ApartmentService {
         }
         if (request.areaM2() != null) {
             apartment.setAreaM2(request.areaM2());
+        }
+        if (request.apartmentType() != null) {
+            apartment.setApartmentType(request.apartmentType());
+        }
+        if (request.status() != null) {
+            apartment.setStatus(request.status());
+        }
+        if (request.ownerName() != null) {
+            apartment.setOwnerName(optionalText(request.ownerName()));
+        }
+        if (request.ownerPhone() != null) {
+            apartment.setOwnerPhone(optionalText(request.ownerPhone()));
         }
         return toResponse(apartment);
     }
@@ -92,6 +106,11 @@ public class ApartmentService {
     }
 
     private ApartmentResponse toResponse(Apartment apartment) {
-        return new ApartmentResponse(apartment.getId(), apartment.getApartmentCode(), apartment.getFloor(), apartment.getAreaM2());
+        return new ApartmentResponse(apartment.getId(), apartment.getApartmentCode(), apartment.getFloor(), apartment.getAreaM2(),
+                apartment.getApartmentType(), apartment.getStatus(), apartment.getOwnerName(), apartment.getOwnerPhone());
+    }
+
+    private String optionalText(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 }

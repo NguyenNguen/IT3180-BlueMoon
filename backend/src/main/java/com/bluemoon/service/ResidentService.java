@@ -2,10 +2,13 @@ package com.bluemoon.service;
 
 import com.bluemoon.dto.common.PageResponse;
 import com.bluemoon.dto.residency.ResidentCreateRequest;
+import com.bluemoon.dto.residency.ResidentDetailsResponse;
+import com.bluemoon.dto.residency.ResidentDetailsUpdateRequest;
 import com.bluemoon.dto.residency.ResidentResponse;
 import com.bluemoon.dto.residency.ResidentUpdateRequest;
 import com.bluemoon.entity.Apartment;
 import com.bluemoon.entity.Resident;
+import com.bluemoon.exception.BadRequestException;
 import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.ResidentRepository;
@@ -18,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.util.UUID;
+
 @Service
 @Validated
 @Transactional(readOnly = true)
@@ -26,37 +31,58 @@ public class ResidentService {
 
     private final ApartmentRepository apartmentRepository;
     private final ResidentRepository residentRepository;
+    private final ResidencyEventService events;
 
     public PageResponse<ResidentResponse> listResidents(@NotNull @Positive Long apartmentId, @NotNull Pageable requested) {
         Pageable page = Be1Pagination.byId(requested);
         if (!apartmentRepository.existsById(apartmentId)) {
             throw new ResourceNotFoundException("Không tìm thấy căn hộ đã chọn.");
         }
-        return Be1Pagination.toResponse(residentRepository.findByApartmentId(apartmentId, page).map(this::toResponse));
+        return Be1Pagination.toResponse(residentRepository.findAssignedResidents(apartmentId, page).map(this::toResponse));
     }
 
     public ResidentResponse getResident(@NotNull @Positive Long id) {
         return toResponse(findResident(id));
     }
 
+    public ResidentDetailsResponse getDetails(@NotNull @Positive Long id) {
+        return toDetails(findResident(id));
+    }
+
     @Transactional
-    public ResidentResponse createResident(@Valid @NotNull ResidentCreateRequest request) {
+    public ResidentResponse createResident(@Valid @NotNull ResidentCreateRequest request,
+                                           @NotNull UUID intakeKey, @NotNull String username) {
+        if (request.dateOfBirth() != null && request.startDate().isBefore(request.dateOfBirth())) {
+            throw new BadRequestException("Ngày tiếp nhận không được trước ngày sinh.");
+        }
+        ResidencyEventService.checkDate(request.startDate());
         Apartment apartment = apartmentRepository.findById(request.apartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy căn hộ đã chọn."));
         Resident resident = Resident.builder()
                 .apartment(apartment)
                 .fullName(request.fullName())
                 .dateOfBirth(request.dateOfBirth())
-                .cccd(request.cccd())
+                .gender(request.gender())
+                .phone(optionalText(request.phone()))
+                .cccd(optionalText(request.cccd()))
+                .intakeKey(intakeKey.toString())
                 .relationshipToOwner(request.relationshipToOwner())
-                .residencyStatus(request.residencyStatus() == null ? "THUONG_TRU" : request.residencyStatus())
                 .build();
-        return toResponse(residentRepository.save(resident));
+        var actor = events.actor(username);
+        events.admit(resident, apartment, request.startDate(), request.residencyStatus(), request.reason(), actor);
+        return toResponse(resident);
     }
 
     @Transactional
     public ResidentResponse updateResident(@NotNull @Positive Long id, @Valid @NotNull ResidentUpdateRequest request) {
-        Resident resident = findResident(id);
+        return updateDetails(id, new ResidentDetailsUpdateRequest(
+                request.fullName(), request.dateOfBirth(), request.cccd(), null, null, null));
+    }
+
+    @Transactional
+    public ResidentResponse updateDetails(@NotNull @Positive Long id,
+                                          @Valid @NotNull ResidentDetailsUpdateRequest request) {
+        Resident resident = lockResident(id);
         if (request.fullName() != null) {
             resident.setFullName(request.fullName());
         }
@@ -64,9 +90,24 @@ public class ResidentService {
             resident.setDateOfBirth(request.dateOfBirth());
         }
         if (request.cccd() != null) {
-            resident.setCccd(request.cccd());
+            resident.setCccd(optionalText(request.cccd()));
         }
+        if (request.gender() != null) {
+            resident.setGender(optionalText(request.gender()));
+        }
+        if (request.phone() != null) {
+            resident.setPhone(optionalText(request.phone()));
+        }
+        if (request.relationshipToOwner() != null) {
+            resident.setRelationshipToOwner(optionalText(request.relationshipToOwner()));
+        }
+        residentRepository.flush();
         return toResponse(resident);
+    }
+
+    private Resident lockResident(Long id) {
+        return residentRepository.findForUpdateById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ cư dân."));
     }
 
     private Resident findResident(Long id) {
@@ -77,5 +118,16 @@ public class ResidentService {
     private ResidentResponse toResponse(Resident resident) {
         return new ResidentResponse(resident.getId(), resident.getApartment().getId(),
                 resident.getFullName(), resident.getDateOfBirth());
+    }
+
+    private ResidentDetailsResponse toDetails(Resident resident) {
+        return new ResidentDetailsResponse(resident.getId(), resident.getApartment().getId(), resident.getFullName(),
+                resident.getDateOfBirth(), resident.getCccd(), resident.getGender(), resident.getPhone(),
+                resident.getRelationshipToOwner(), resident.getResidencyStatus(), resident.getMoveInDate(),
+                resident.getMoveOutDate());
+    }
+
+    private String optionalText(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 }

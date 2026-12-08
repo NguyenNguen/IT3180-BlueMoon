@@ -28,6 +28,13 @@ public interface ResidencyLogRepository extends JpaRepository<ResidencyLog, Long
 
     Page<ResidencyLog> findByResidentId(Long residentId, Pageable pageable);
 
+    Page<ResidencyLog> findByApartmentIdOrDestinationApartmentId(Long source, Long destination, Pageable pageable);
+
+    @Query("select max(log.startDate) from ResidencyLog log where log.resident.id = :residentId")
+    LocalDate latestEffectiveDate(Long residentId);
+
+    boolean existsByResidentIdAndChangeTypeAndStartDate(Long residentId, String changeType, LocalDate startDate);
+
     @Query("""
             select case when count(log) > 0 then true else false end
             from ResidencyLog log
@@ -37,14 +44,21 @@ public interface ResidencyLogRepository extends JpaRepository<ResidencyLog, Long
     boolean hasLegacyAbsence(@Param("residentId") Long residentId);
 
     @Query("""
-            select case when count(resident) > 0 then true else false end
-            from Resident resident
-            where resident.apartment.id = :apartmentId
-              and (resident.residencyStatus is null or resident.residencyStatus <> 'DA_CHUYEN_DI')
-              and (resident.residencyStatus = 'TAM_VANG' or exists (
+            select count(m) > 0 from ResidencyMembership m
+            where m.apartment.id = :apartmentId and m.startDate <= :date
+              and (m.endDate is null or m.endDate > :date)
+              and (m.resident.residencyStatus = 'TAM_VANG' and not exists (
                   select log.id from ResidencyLog log
-                  where log.resident.id = resident.id and log.changeType = 'TAM_VANG' and log.startDate <= :date
-                    and not exists (select a.id from ResidencyAbsence a where a.departure.id = log.id)
+                  where log.resident = m.resident and log.changeType = 'TAM_VANG'
+              ) or exists (
+                  select log.id from ResidencyLog log
+                  where log.resident = m.resident and log.changeType = 'TAM_VANG'
+                    and log.apartment is null and log.startDate <= :date
+                    and (m.endDate is null or log.startDate < m.endDate)
+                    and not exists (
+                        select a.id from ResidencyAbsence a join a.returnEvent returned
+                        where a.departure = log and returned.startDate <= :date
+                    )
               ))
             """)
     boolean hasUnresolvedAbsence(@Param("apartmentId") Long apartmentId, @Param("date") LocalDate date);

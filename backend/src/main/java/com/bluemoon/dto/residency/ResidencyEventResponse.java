@@ -14,10 +14,10 @@ public record ResidencyEventResponse(
         String reason,
         LocalDateTime createdAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) LocalDate expectedReturnDate,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean legacyAbsence
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean legacyAbsence,
+        Long apartmentId,
+        Long destinationApartmentId,
+        Long recordedBy,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String absenceEndType
 ) {
-    public ResidencyEventResponse(Long id, Long residentId, String changeType, LocalDate startDate,
-                                  LocalDate endDate, String reason, LocalDateTime createdAt) {
-        this(id, residentId, changeType, startDate, endDate, reason, createdAt, null, null);
-    }
 }
