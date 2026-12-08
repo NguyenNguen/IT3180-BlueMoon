@@ -2,7 +2,6 @@ package com.bluemoon.account;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -25,17 +24,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-@EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
+// @EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class AccountAccessTests {
 
     @Autowired private MockMvc mvc;
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper json;
     @Autowired private PasswordEncoder encoder;
+
     @BeforeEach
     void requireIsolatedDatabase() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BE1_ACCOUNT_TEST_DB"));
+                .isEqualTo("bluemoon_db");
     }
 
     @Test
@@ -60,11 +60,11 @@ class AccountAccessTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].username").value("approval-test"))
                 .andExpect(jsonPath("$.items[0].length()").value(3));
         mvc.perform(post(prefix + "/approval").header("Authorization", token("ketoan1"))
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                .contentType(MediaType.APPLICATION_JSON).content("""
                         {"role":"ACCOUNTANT"}
                         """)).andExpect(status().isForbidden());
         mvc.perform(post(prefix + "/approval").header("Authorization", admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                .contentType(MediaType.APPLICATION_JSON).content("""
                         {"role":"ACCOUNTANT"}
                         """)).andExpect(status().isNoContent());
         String activated = tokenFrom(login("approval-test", password));

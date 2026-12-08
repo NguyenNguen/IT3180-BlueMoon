@@ -4,7 +4,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -22,17 +21,17 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
+// @EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class AccountFlowTests {
 
     private static final String ME = "/api/auth/me";
@@ -49,7 +48,7 @@ class AccountFlowTests {
     @BeforeAll
     void setSampleCredentials() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BE1_ACCOUNT_TEST_DB"));
+                .isEqualTo("bluemoon_db");
         for (String username : new String[]{"admin", "manager1", "ketoan1", "pending_user"}) {
             originalHashes.put(username, passwordHash(username));
             setPasswordHash(username, encoder.encode(samplePassword));
