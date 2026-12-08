@@ -1,7 +1,11 @@
 package com.bluemoon.repository;
 
 import com.bluemoon.entity.User;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -21,6 +25,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     Optional<User> findByUsername(String username);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findForUpdateByUsername(String username);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<User> findForUpdateById(Long id);
+
+    boolean existsByRole(String role);
+
+    Page<User> findByIsActiveFalseAndRoleIsNull(Pageable pageable);
+
     /**
      * Checks whether a user with the given username already exists.
      *
@@ -36,4 +50,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return {@code true} if a user with the email exists, {@code false} otherwise
      */
     boolean existsByEmail(String email);
+
+    boolean existsByEmailAndIdNot(String email, Long id);
 }
