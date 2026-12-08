@@ -6,7 +6,7 @@ Nhánh `feat/be1-contracts` lấy từ `origin/develop` tại `9b4c912`. Đích 
 
 - **Đề bài yêu cầu.** Theo phần mô tả được cung cấp của “Đề tài bài tập lớn”, trang in 7 yêu cầu đăng nhập bằng tài khoản đã cung cấp, quản lý thông tin cá nhân và đổi mật khẩu. Trang 8 liệt kê đăng ký tài khoản. Luồng 2 bao gồm căn hộ, nhân khẩu, biến động, tạm trú và tạm vắng. Trang 6 mô tả phí theo diện tích sở hữu. Việc xét căn đủ điều kiện thu phí và xác định có người ở cần hai quy tắc riêng. Xe và tiện ích thuộc v2.0. Bản đề gốc chưa có trong checkout để đối chiếu trực tiếp.
 - **Nhóm đã duyệt.** Chưa có quyết định D1–D4 được ghi nhận trong repo hoặc tài liệu đầu vào. Mục 2 ghi những gì đang có trên `develop`. Quyền truy cập trong ma trận vẫn cần nhóm xác nhận.
-- **Đang đề xuất.** Mục 3–5 giữ hợp đồng và dữ liệu mock để các nhóm review. Mục 8 ghi các endpoint tài khoản đã triển khai, hợp đồng thực tế và phần chờ D1/D2. Các DTO Java có thể kiểm thử độc lập.
+- **Đang đề xuất.** Mục 3–5 giữ hợp đồng và dữ liệu mock để các nhóm review. Mục 8 ghi hợp đồng tài khoản hiện có. Mục 9 ghi service căn hộ và cư dân đã triển khai cùng trạng thái pending của các route. Các DTO Java có thể kiểm thử độc lập.
 
 | Quyết định | Đề xuất để review | Ai cần xác nhận và phần còn mở |
 |---|---|---|
@@ -34,7 +34,7 @@ Khi duyệt từng mục, bổ sung lựa chọn, người xác nhận, ngày hi
 
 ## 3. Ma trận hợp đồng dự kiến
 
-Bốn endpoint tài khoản đã có mã theo trạng thái ở mục 8. Các endpoint còn lại dưới đây là thiết kế. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service lấy `username` từ principal cho thao tác hồ sơ và nhật ký.
+Bốn endpoint tài khoản đã mở theo mục 8. Service căn hộ và cư dân đã sẵn sàng theo mục 9. Các endpoint căn hộ, cư dân và biến động dưới đây vẫn là hợp đồng thiết kế. Tên trong hai cột Java mô tả thao tác, còn yêu cầu quyền nằm ở cột riêng. Trong chữ ký controller, `Principal` do Spring Security cấp, `Pageable` lấy từ query, các DTO request là `@Valid @RequestBody`. Biến `id`, `residentId`, `userId` lấy từ path. Controller trả `ResponseEntity<T>` theo kiểu và status trong bảng, dùng `ResponseEntity<Void>` cho 204. Service lấy `username` từ principal cho thao tác hồ sơ và nhật ký.
 
 | Use case | HTTP | Request → response | Controller dự kiến | Service dự kiến | Quyền cần có | Lỗi dự kiến | Bên dùng |
 |---|---|---|---|---|---|---|---|
@@ -44,7 +44,7 @@ Bốn endpoint tài khoản đã có mã theo trạng thái ở mục 8. Các en
 | Xem hồ sơ mình | `GET /api/auth/me` | — → 200 `ProfileResponse` | `ProfileController.getProfile(Principal principal)` | `ProfileResponse ProfileService.getProfile(String username)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 401, 404 hồ sơ không còn tồn tại | FE |
 | Sửa hồ sơ mình | `PATCH /api/auth/me` | `UpdateProfileRequest` → 200 `ProfileResponse` | `ProfileController.updateProfile(Principal principal, UpdateProfileRequest request)` | `ProfileResponse ProfileService.updateProfile(String username, UpdateProfileRequest request)` | Chủ tài khoản đang hoạt động, xác thực bằng JWT | 400, 401, 404, 409 email trùng | FE |
 | Đổi mật khẩu | `POST /api/auth/me/change-password` | `ChangePasswordRequest` → 204 | `ProfileController.changePassword(Principal principal, ChangePasswordRequest request)` | `void ProfileService.changePassword(String username, ChangePasswordRequest request)` | Chủ tài khoản đã xác thực và xác minh mật khẩu hiện tại | 400, 401 mật khẩu hiện tại sai hoặc phiên không hợp lệ, 404 | FE |
-| Liệt kê, tìm căn theo mã | `GET /api/apartments?apartmentCode=P1002&page=0&size=20` | Mã nếu có và phân trang → 200 `PageResponse<ApartmentResponse>` | `ApartmentController.listApartments(String apartmentCode, Pageable pageable)` | `PageResponse<ApartmentResponse> ApartmentService.listApartments(String apartmentCode, Pageable pageable)` | Quyền đọc danh sách căn theo D2 | 400 query sai, 401, 403 | FE, BE2, BE3 |
+| Liệt kê, tìm căn theo mã | `GET /api/apartments?apartmentCode=1002&page=0&size=20` | Mã nếu có và phân trang → 200 `PageResponse<ApartmentResponse>` | `ApartmentController.listApartments(String apartmentCode, Pageable pageable)` | `PageResponse<ApartmentResponse> ApartmentService.listApartments(String apartmentCode, Pageable pageable)` | Quyền đọc danh sách căn theo D2 | 400 query sai, 401, 403 | FE, BE2, BE3 |
 | Xem căn theo id | `GET /api/apartments/{id}` | id nội bộ → 200 `ApartmentResponse` | `ApartmentController.getApartment(Long id)` | `ApartmentResponse ApartmentService.getApartment(Long id)` | Quyền đọc chi tiết căn theo D2 | 400, 401, 403, 404 | FE |
 | Tạo căn | `POST /api/apartments` | `ApartmentCreateRequest` → 201 `ApartmentResponse` | `ApartmentController.createApartment(ApartmentCreateRequest request)` | `ApartmentResponse ApartmentService.createApartment(ApartmentCreateRequest request)` | Quyền ghi căn theo D2 | 400, 401, 403, 409 mã căn trùng | FE |
 | Sửa căn | `PATCH /api/apartments/{id}` | id + `ApartmentUpdateRequest` → 200 `ApartmentResponse` | `ApartmentController.updateApartment(Long id, ApartmentUpdateRequest request)` | `ApartmentResponse ApartmentService.updateApartment(Long id, ApartmentUpdateRequest request)` | Quyền ghi căn theo D2 | 400, 401, 403, 404, 409 mã căn trùng | FE |
@@ -61,7 +61,7 @@ Lát cắt danh sách căn khi D2 được duyệt sẽ đi từ `ApartmentContr
 
 ## 4. DTO và mock JSON cho FE
 
-Các DTO Java 21 nằm trong [com.bluemoon.dto](../../backend/src/main/java/com/bluemoon/dto). [Be1DtoTests](../../backend/src/test/java/com/bluemoon/dto/Be1DtoTests.java) dùng Jackson và Jakarta Validation để kiểm tra dữ liệu đi qua các DTO. Kiểm tra này chạy độc lập với MVC, security và database. PATCH hồ sơ cá nhân bỏ qua trường vắng mặt hoặc `null` và báo 400 với chuỗi chỉ có khoảng trắng. Cách xóa email hoặc số điện thoại chờ nhóm chốt. DTO hồ sơ quản trị đi riêng theo D1–D2. Các trường liên hệ chủ hộ, CCCD, loại căn và trạng thái sử dụng/cư trú cần chốt mục đích xuất dữ liệu trước khi đưa vào hợp đồng. MVC bỏ qua khóa ngoài DTO cập nhật hồ sơ. Ba trường có thể cập nhật là `fullName`, `email` và `phone`. Thông tin đăng nhập, mã cư dân và liên hệ trong các ví dụ đều là giá trị mock.
+Các DTO Java 21 nằm trong [com.bluemoon.dto](../../backend/src/main/java/com/bluemoon/dto). [Be1DtoTests](../../backend/src/test/java/com/bluemoon/dto/Be1DtoTests.java) dùng Jackson và Jakarta Validation để kiểm tra dữ liệu đi qua các DTO. Kiểm tra này chạy độc lập với MVC, security và database. PATCH hồ sơ cá nhân bỏ qua trường vắng mặt hoặc `null` và báo 400 với chuỗi chỉ có khoảng trắng. Cách xóa email hoặc số điện thoại chờ nhóm chốt. DTO hồ sơ quản trị đi riêng theo D1–D2. Các trường liên hệ chủ hộ, CCCD, loại căn và trạng thái sử dụng/cư trú cần chốt mục đích xuất dữ liệu trước khi đưa vào response. Xem mục 9 về CCCD trong DTO ghi. MVC bỏ qua khóa ngoài DTO cập nhật hồ sơ. Ba trường có thể cập nhật là `fullName`, `email` và `phone`. Thông tin đăng nhập, mã cư dân và liên hệ trong các ví dụ đều là giá trị mock.
 
 ### Phạm vi đã chốt của Prompt 1
 
@@ -117,16 +117,16 @@ Tổng cộng 16 DTO có mã. `GET /api/apartments` nằm trong thiết kế và
 
 ### Căn hộ và cư dân
 
-`POST /api/apartments` nhận payload sau và trả 201 với một phần tử theo cấu trúc `ApartmentResponse`. Ví dụ PATCH chỉ cần `{"areaM2":72.00}`.
+`POST /api/apartments` đang pending D2. Hợp đồng dự kiến nhận payload sau và trả 201 với cấu trúc `ApartmentResponse`. Ví dụ PATCH chỉ cần `{"areaM2":72.00}`.
 
 ~~~json
-{"apartmentCode":"P1002","floor":10,"areaM2":70.50}
+{"apartmentCode":"1002","floor":10,"areaM2":70.50}
 ~~~
 
-`GET /api/apartments?apartmentCode=P1002&page=0&size=20` trả 200.
+`GET /api/apartments?apartmentCode=1002&page=0&size=20` đang pending D2. Đây là JSON 200 dự kiến cho fixture tích hợp.
 
 ~~~json
-{"items":[{"id":42,"apartmentCode":"P1002","floor":10,"areaM2":70.50}],"page":0,"size":20,"totalElements":1}
+{"items":[{"id":42,"apartmentCode":"1002","floor":10,"areaM2":70.50}],"page":0,"size":20,"totalElements":1}
 ~~~
 
 `POST /api/residents` nhận payload sau. `apartmentId` là id nội bộ. Ví dụ PATCH chỉ cần `{"fullName":"Cư dân mẫu đã sửa"}`.
@@ -224,10 +224,10 @@ Hướng dẫn ở mục 6 đã được chạy lại trên Windows với MySQL 
 
 ## 6. Tái tạo MySQL test trên Windows
 
-Dùng PowerShell 7, JDK hỗ trợ biên dịch Java 21, MySQL Server 8.4 đã cài và Maven Wrapper trong repo. Chạy từ thư mục gốc của worktree. Dùng `-AccountFlows` trên `feat/be1-accounts` để nạp seed và chạy các ca tài khoản. Điều chỉnh đường dẫn `-MysqlBin` và `-JdkHome` theo máy. Lần chạy Maven Wrapper đầu tiên có thể cần tải Maven và các phụ thuộc. Hai lượt kiểm thử dùng `clean` để biên dịch lại từ đầu.
+Dùng PowerShell 7, JDK hỗ trợ biên dịch Java 21, MySQL Server 8.4 đã cài và Maven Wrapper trong repo. Chạy từ thư mục gốc của worktree. Dùng `-AccountFlows` để nạp seed và chạy ca tài khoản, hoặc thêm `-ResidenceFlows` trên `feat/be1-apartments-residents` để kiểm thử căn hộ và cư dân. Điều chỉnh đường dẫn `-MysqlBin` và `-JdkHome` theo máy. Lần chạy Maven Wrapper đầu tiên có thể cần tải Maven và các phụ thuộc. Hai lượt kiểm thử dùng `clean` để biên dịch lại từ đầu.
 
 1. Sao chép khối code trong phần “PowerShell để khởi tạo và kiểm thử” bên dưới vào file `run-be1-mysql-tests.ps1` trong `$env:TEMP`.
-2. Chạy lệnh sau trong PowerShell. Script dùng các chương trình từ bản cài MySQL, tạo thư mục dữ liệu mới trong TEMP và tạo tài khoản ứng dụng riêng trong database test. Chế độ mặc định cấp `SELECT`. Chế độ `-AccountFlows` cấp thêm `UPDATE` trên bảng `users`. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` được đặt trước Maven ngay trong tiến trình PowerShell đó. Mật khẩu do MySQL tạo và được giữ ngoài repo.
+2. Chạy lệnh sau trong PowerShell. Script dùng các chương trình từ bản cài MySQL, tạo thư mục dữ liệu mới trong TEMP và tạo tài khoản ứng dụng riêng trong database test. Chế độ mặc định cấp `SELECT`. Chế độ kiểm thử nghiệp vụ cấp thêm `UPDATE` trên bảng `users`. `-ResidenceFlows` cấp `INSERT, UPDATE` trên `apartments` và `residents` của database test. Ba biến `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` được đặt trước Maven ngay trong tiến trình PowerShell đó. Mật khẩu do MySQL tạo và được giữ ngoài repo.
 
 ~~~powershell
 & "$env:TEMP\run-be1-mysql-tests.ps1" -Worktree (Get-Location).Path -MysqlBin 'C:\Program Files\MySQL\MySQL Server 8.4\bin' -JdkHome 'C:\Program Files\Java\jdk-25.0.3'
@@ -240,7 +240,7 @@ Get-NetTCPConnection -State Listen -LocalAddress 127.0.0.1 -LocalPort $port |
     Select-Object LocalAddress, LocalPort, OwningProcess
 ~~~
 
-4. Script chạy `contextLoads` theo mặc định hoặc `AccountFlowTests` với `-AccountFlows`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
+4. Script chạy `contextLoads` theo mặc định, `AccountFlowTests` với `-AccountFlows`, hoặc `ApartmentResidentTests` khi có `-ResidenceFlows`. Khi lượt đầu đạt, script chạy toàn bộ suite rồi dừng instance test. Kết quả và log Maven nằm trong thư mục TEMP mà script in ra.
 
 <details>
 <summary>PowerShell để khởi tạo và kiểm thử</summary>
@@ -250,7 +250,8 @@ param(
     [string]$Worktree = (Get-Location).Path,
     [string]$MysqlBin = 'C:\Program Files\MySQL\MySQL Server 8.4\bin',
     [string]$JdkHome = $env:JAVA_HOME,
-    [switch]$AccountFlows
+    [switch]$AccountFlows,
+    [switch]$ResidenceFlows
 )
 
 $ErrorActionPreference = 'Stop'
@@ -293,6 +294,7 @@ $originalMavenEnv = @{
     SPRING_DATASOURCE_USERNAME = $env:SPRING_DATASOURCE_USERNAME
     SPRING_DATASOURCE_PASSWORD = $env:SPRING_DATASOURCE_PASSWORD
     BE1_ACCOUNT_TEST_DB = $env:BE1_ACCOUNT_TEST_DB
+    BE1_RESIDENCE_TEST_DB = $env:BE1_RESIDENCE_TEST_DB
 }
 $client = @('--no-defaults', '--protocol=TCP', '--host=127.0.0.1', "--port=$port", '--connect-timeout=4', '--default-character-set=utf8mb4', '--batch', '--raw', '--skip-column-names')
 
@@ -358,7 +360,7 @@ try {
     $null = & $mysql @client --user=root "--execute=$testSchema"
     if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated schema failed.' }
     $appSql = "CREATE USER '$appUser'@'127.0.0.1' IDENTIFIED BY RANDOM PASSWORD; GRANT SELECT ON $db.* TO '$appUser'@'127.0.0.1';"
-    if ($AccountFlows) {
+    if ($AccountFlows -or $ResidenceFlows) {
         $seed = [IO.File]::ReadAllText((Join-Path $worktree 'database/seed_data.sql'))
         if ([regex]::Matches($seed, $usePattern).Count -ne 1) { throw 'Unexpected database declarations in seed_data.sql.' }
         $testSeed = [regex]::Replace($seed, $usePattern, "USE $db;")
@@ -368,6 +370,10 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Importing the isolated seed failed.' }
         $appSql += " GRANT UPDATE ON $db.users TO '$appUser'@'127.0.0.1';"
     }
+    if ($ResidenceFlows) {
+        $appSql += " GRANT INSERT, UPDATE ON $db.apartments TO '$appUser'@'127.0.0.1';"
+        $appSql += " GRANT INSERT, UPDATE ON $db.residents TO '$appUser'@'127.0.0.1';"
+    }
     $appResult = & $mysql @client --user=root "--execute=$appSql"
     if ($LASTEXITCODE -ne 0) { throw 'Creating the isolated test account failed.' }
     $appPassword = Read-GeneratedPassword $appResult $appUser
@@ -375,15 +381,14 @@ try {
     $env:MYSQL_PWD = $appPassword
     $tableCount = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE();'
     if ($LASTEXITCODE -ne 0 -or $tableCount -ne '9') { throw 'The application account could not see all nine test tables.' }
-    if ($AccountFlows) {
-        $env:BE1_ACCOUNT_TEST_DB = $db
+    $env:BE1_ACCOUNT_TEST_DB = if ($AccountFlows) { $db }
+    $env:BE1_RESIDENCE_TEST_DB = if ($ResidenceFlows) { $db }
+    if ($AccountFlows -or $ResidenceFlows) {
         $grants = & $mysql @client "--user=$appUser" "--database=$db" '--execute=SHOW GRANTS FOR CURRENT_USER;'
         if ($LASTEXITCODE -ne 0) { throw 'Reading isolated test grants failed.' }
         $grants | Write-Host
-    } else {
-        $env:BE1_ACCOUNT_TEST_DB = $null
     }
-    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, account seed enabled: $AccountFlows. Logs: $testRoot"
+    Write-Host "MySQL 8.4 at 127.0.0.1:$port, database $db, nine tables, account flows: $AccountFlows, residence flows: $ResidenceFlows. Logs: $testRoot"
 
     $env:MYSQL_PWD = $null
     $env:SPRING_DATASOURCE_URL = ('jdbc:mysql://127.0.0.1:{0}/{1}?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true' -f $port, $db)
@@ -392,7 +397,9 @@ try {
     $env:JAVA_HOME = $JdkHome
     Push-Location (Join-Path $worktree 'backend')
     try {
-        if ($AccountFlows) {
+        if ($ResidenceFlows) {
+            Invoke-MavenTest 'apartment-resident-flows' @('-Dtest=ApartmentResidentTests')
+        } elseif ($AccountFlows) {
             Invoke-MavenTest 'account-flows' @('-Dtest=AccountFlowTests')
         } else {
             Invoke-MavenTest 'contextLoads' @('-Dtest=BackendApplicationTests#contextLoads')
@@ -489,3 +496,47 @@ MySQL 8.4.13 riêng, dữ liệu từ seed và JDK 25.0.3 biên dịch theo `rel
 |---|---|
 | `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=AccountFlowTests' test` | **8/8 đạt**. MockMvc chạy với filter chain thật. Bao phủ đăng nhập đúng/sai, tài khoản không hoạt động, thiếu token, hồ sơ theo JWT, response không có password/hash, email trùng, đổi mật khẩu và giới hạn BCrypt. Kiểm tra JWT cũ khi khóa, mở khóa và đổi mật khẩu, cùng route pending và ràng buộc unique username/email trong MySQL. |
 | `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **15/15 đạt**. Gồm 8 test tài khoản, 6 test DTO và 1 test khởi động. 0 lỗi và 0 test bị bỏ qua. |
+
+## 9. Prompt 3 | Căn hộ và cư dân
+
+**PR 3 phụ thuộc PR 2.** Base review tạm là `feat/be1-accounts` tại `406f6d8`. Head là `feat/be1-apartments-residents`. PR 3 dùng đăng nhập và filter chain thật từ PR 2 để kiểm tra các route đang đóng. Khi `develop` có PR 2 và các DTO cần dùng, đồng bộ nhánh rồi chuyển base review sang `develop`.
+
+| Phạm vi | Đã có trong backend | HTTP hiện tại |
+|---|---|---|
+| Căn hộ | `ApartmentService` liệt kê, lọc chính xác theo mã, xem theo id, tạo và sửa các trường cơ bản. | `GET /api/apartments`, `GET /api/apartments/{id}`, `POST /api/apartments`, `PATCH /api/apartments/{id}` pending D2. |
+| Cư dân | `ResidentService` liệt kê theo id căn, xem theo id, tạo hồ sơ tại căn đã tồn tại và sửa thông tin cơ bản. | `GET /api/residents`, `GET /api/residents/{id}`, `POST /api/residents`, `PATCH /api/residents/{id}` pending D2. |
+| Biến động | Giữ hợp đồng thiết kế hiện có. | Tạo và đọc nhật ký pending D2/D3. |
+
+Chưa có ánh xạ quyền đọc hoặc ghi theo vai trò. `ApartmentController` và `ResidentController` chờ D2. Với tám route CRUD trên, filter trả 401 khi thiếu token và Spring MVC trả 404 khi có JWT hợp lệ vì chưa có handler. Sau khi D2 được ghi nhận, nối controller vào các service, kiểm tra account có quyền, account thiếu quyền và request thiếu token. Các mã 200/201/400/403/404/409 trong ma trận mục 3 mô tả hợp đồng mục tiêu.
+
+### Ví dụ tích hợp cho FE, BE2 và BE3
+
+Đề nghị FE và BE2 xác nhận fixture `id=42`, `apartmentCode="1002"`, tầng 10, diện tích `70.50` m². Mã là chuỗi. GET dự kiến dùng tham số `apartmentCode=1002`. Seed hiện tại có một bản ghi khác với mã `P1002`, id `3` và diện tích `90.00` m². Bộ lọc đối chiếu toàn mã theo collation MySQL và không thêm tiền tố. Dùng id từ response để tra cứu sau đó.
+
+~~~json
+{"items":[{"id":42,"apartmentCode":"1002","floor":10,"areaM2":70.50}],"page":0,"size":20,"totalElements":1}
+~~~
+
+BE2/BE3 trong cùng backend có thể inject `ApartmentService` và gọi `getSummary(apartmentId)`. `ApartmentSummary` có đúng `id`, `apartmentCode` và `areaM2`. Response cư dân dùng DTO riêng. `areaM2` dùng `BigDecimal` và cột `DECIMAL(8,2)`. Tóm tắt hiện trả dữ liệu hiện thời của căn. Việc chụp diện tích theo kỳ là một phần quyết định D4.
+
+~~~json
+{"id":42,"apartmentCode":"1002","areaM2":70.50}
+~~~
+
+Cả hai danh sách dùng thứ tự `id ASC`, trang đầu là 0, mặc định 20 và tối đa 100. Mã không khớp hoặc trang vượt phạm vi trả `items: []` với tổng tương ứng. Lọc cư dân theo căn đã có mà chưa có cư dân trả trang rỗng. Id căn không tồn tại phát sinh lỗi 404 ở lớp service.
+
+### Toàn vẹn dữ liệu và quyết định mở
+
+- Tái dùng ràng buộc MySQL `UNIQUE` của mã căn và CCCD, cùng khóa ngoại `residents.apartment_id`. Khi nối HTTP, lỗi ràng buộc unique trả 409 qua bộ xử lý lỗi hiện có. Cột CCCD là `VARCHAR(20) UNIQUE` cho phép nhiều `NULL`. DTO ghi giữ CCCD dạng chuỗi để bảo toàn số 0 đầu, bỏ qua CCCD vắng hoặc `null` khi PATCH, và từ chối chuỗi trắng. Response cư dân và bản tóm tắt căn không có CCCD. D2 vẫn cần chốt quyền thao tác với dữ liệu này trước khi mở route.
+- Schema được giữ nguyên. Khi tạo bản ghi, các cột ngoài DTO dùng mặc định hiện có của schema. PATCH căn hoặc cư dân không cập nhật trạng thái cư trú hay sử dụng căn. Không có thao tác xóa trong phạm vi này. Schema hiện có các khóa ngoại xóa dây chuyền, nên mọi đề xuất xóa sau này cần bảo toàn nhật ký cư trú và dữ liệu thu phí.
+- **D3** cần chốt ngày hiệu lực chuyển căn và biến động, cách đóng đợt tạm vắng, và cách đếm người theo hai chỉ tiêu thuộc căn và đang hiện diện. Danh sách hiện lọc theo liên kết `apartment_id`, gồm cả bản ghi tạm vắng nếu vẫn còn liên kết, và không tính số người hiện diện.
+- **D4** cần chốt căn trống có thuộc phạm vi từng khoản thu và kỳ thu hay không, cùng thời điểm chụp dữ liệu. Service không suy ra trạng thái căn từ số người hiện diện và không đưa quyết định thu phí vào `ApartmentSummary`.
+
+### Kiểm thử với MySQL riêng
+
+Lấy script trong mục 6, chạy tại thư mục gốc của nhánh với `-AccountFlows -ResidenceFlows`. Fixture cư trú tạo căn 42 trong giao dịch test rồi rollback. Script nạp seed hiện có, cấp `SELECT` trên database test, `UPDATE` trên `users` cho fixture JWT, và `INSERT, UPDATE` trên `apartments` cùng `residents`. Cấu hình này không cần quyền `DELETE`.
+
+| Lệnh đã chạy từ `backend` ngày 08/12/2026 | Kết quả |
+|---|---|
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ApartmentResidentTests' test` | **10/10 đạt**. Kiểm tra tìm mã, phân trang, tóm tắt, ghi dữ liệu, diện tích sai, mã căn/CCCD trùng, căn không tồn tại, khóa ngoại MySQL và tám route pending qua filter chain thật. |
+| `.\mvnw.cmd --batch-mode --no-transfer-progress clean test` | **25/25 đạt** trên MySQL 8.4.13. Không có test lỗi hoặc bị bỏ qua. Instance test đã dừng. |
