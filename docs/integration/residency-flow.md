@@ -1,6 +1,6 @@
 # BE1 luồng 2 | Hợp đồng tích hợp
 
-Phân quyền theo [D2](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/5) và quy tắc tạm vắng theo [D3](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/4). Các API nhận Bearer JWT. Test HTTP dùng JWT tạo từ tài khoản fixture trên MySQL và đi qua filter xác thực cùng kiểm tra vai trò của ứng dụng.
+Phân quyền theo [D2](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/5) và quy tắc tạm vắng theo [D3](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/4). Các API nhận Bearer JWT. Ca kiểm thử liên luồng đăng ký, duyệt, đăng nhập và khóa qua API thật. JWT từ phản hồi đăng nhập đi qua filter xác thực và kiểm tra vai trò của API cư trú.
 
 | Bên dùng | API hoặc service | Vai trò HTTP | Dữ liệu |
 | --- | --- | --- | --- |
@@ -31,11 +31,13 @@ Các log TAM_VANG cũ giữ nguyên end_date. Lịch sử nội bộ có legacyA
 
 ## Chạy kiểm thử
 
-Dùng MySQL 8.4 riêng trên loopback và JDK hỗ trợ biên dịch release 21. Tạo database mang tên bluemoonbe1test theo sau bởi 12 ký tự hex thường, nạp schema và seed vào database đó rồi chạy migration 001. Đặt SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD cho DB test. Đặt BE1_RESIDENCE_TEST_DB và BE1_EVENT_TEST_DB cùng tên database fixture. Tài khoản test cần SELECT trên DB, INSERT/UPDATE trên apartments, residents, residency_logs, residency_absences và DELETE trên apartments, residency_absences để dọn fixture TCP. Các ca kiểm tra database đang kết nối trước khi ghi fixture.
+Dùng MySQL 8.4 riêng trên loopback và JDK hỗ trợ biên dịch release 21. Tạo database mang tên bluemoonbe1test theo sau bởi 12 ký tự hex thường, nạp schema và seed vào database đó rồi chạy migration 001. Đặt SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME, SPRING_DATASOURCE_PASSWORD cho DB test. Đặt BE1_RESIDENCE_TEST_DB và BE1_EVENT_TEST_DB cùng tên database fixture. Tài khoản test cần SELECT trên DB, INSERT/UPDATE trên apartments, residents, residency_logs, residency_absences, INSERT/UPDATE/DELETE trên users, và DELETE trên apartments, residency_absences để dọn fixture TCP. Các ca kiểm tra database đang kết nối trước khi ghi fixture.
+
+Để chạy cả test tài khoản trong full suite, đặt BE1_ACCOUNT_TEST_DB bằng tên database fixture. Tạo thêm DB cùng tên với hậu tố fresh, nạp schema và migration 001, giữ trống các bảng. Gán BE1_FRESH_TEST_DB và BE1_FRESH_TEST_URL lần lượt bằng tên và URL JDBC của DB này. Tài khoản test cần SELECT trên DB fresh và INSERT trên bảng users để kiểm tra bootstrap quản trị viên.
 
 Chạy từ backend bằng Maven Wrapper:
 
 ~~~powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ApartmentResidentTests,ResidencyEventTests,ResidencyHttpTests' test
+.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ResidencyHttpTests#loginTokenRespectsResidencyPermissionsAfterApprovalAndLock' test
 .\mvnw.cmd --batch-mode --no-transfer-progress clean test
 ~~~
