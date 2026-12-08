@@ -1,6 +1,8 @@
 package com.bluemoon.repository;
 
 import com.bluemoon.entity.Apartment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -21,6 +23,8 @@ public interface ApartmentRepository extends JpaRepository<Apartment, Long> {
      * @return an {@link Optional} containing the matching apartment, or empty if not found
      */
     Optional<Apartment> findByApartmentCode(String apartmentCode);
+
+    Page<Apartment> findByApartmentCode(String apartmentCode, Pageable pageable);
 
     /**
      * Checks whether an apartment with the specified unit code exists.
