@@ -70,4 +70,13 @@ public class PaymentController {
             @PathVariable Long campaignId) {
         return ResponseEntity.ok(paymentService.getContributionStatistics(campaignId));
     }
+
+    /**
+     * Retrieves a single payment record by its ID.
+     */
+    @GetMapping("/payments/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable Long id) {
+        return ResponseEntity.ok(paymentService.getPaymentById(id));
+    }
 }
