@@ -153,6 +153,27 @@ class ResidencyLifecycleHttpTests {
     }
 
     @Test
+    void rejectsBirthDateAfterTheFirstMembershipEvenAfterTransfer() throws Exception {
+        long source = createApartment("A");
+        long destination = createApartment("B");
+        long id = intake(source, "THUONG_TRU", null);
+        String profile = RESIDENTS + "/" + id;
+        json(200, send("PATCH", profile, manager, "{\"dateOfBirth\":\"2000-02-02\"}"));
+
+        json(201, event(id, "CHUYEN_CAN", 15, Map.of("apartmentId", destination)));
+        String inconsistentDate = "{\"dateOfBirth\":\"2026-11-09\",\"fullName\":\"Discard this edit\"}";
+        json(400, send("PATCH", profile + "/details", manager, inconsistentDate));
+        json(400, send("PATCH", profile, manager, inconsistentDate));
+        var details = get(profile + "/details", manager);
+        assertThat(details.path("dateOfBirth").asText()).isEqualTo("2000-02-02");
+        assertThat(details.path("fullName").asText()).isEqualTo("Test resident");
+        assertThat(get(profile + EVENTS, manager).path("totalElements").asInt()).isEqualTo(2);
+        assertPresence(source, 14, 1, 0);
+        assertPresence(destination, 15, 1, 0);
+        json(200, send("PATCH", profile + "/details", manager, "{\"dateOfBirth\":\"2026-11-02\"}"));
+    }
+
+    @Test
     void temporarilyAdmittedResidentCanLeaveAndReturnBeforeDeathEndsResidency() throws Exception {
         long a = createApartment("A");
         long b = createApartment("B");

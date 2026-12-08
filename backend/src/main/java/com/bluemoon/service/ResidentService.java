@@ -11,6 +11,7 @@ import com.bluemoon.entity.Resident;
 import com.bluemoon.exception.BadRequestException;
 import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
+import com.bluemoon.repository.ResidencyMembershipRepository;
 import com.bluemoon.repository.ResidentRepository;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Service
@@ -31,6 +33,7 @@ public class ResidentService {
 
     private final ApartmentRepository apartmentRepository;
     private final ResidentRepository residentRepository;
+    private final ResidencyMembershipRepository membershipRepository;
     private final ResidencyEventService events;
 
     public PageResponse<ResidentResponse> listResidents(@NotNull @Positive Long apartmentId, @NotNull Pageable requested) {
@@ -52,9 +55,7 @@ public class ResidentService {
     @Transactional
     public ResidentResponse createResident(@Valid @NotNull ResidentCreateRequest request,
                                            @NotNull UUID intakeKey, @NotNull String username) {
-        if (request.dateOfBirth() != null && request.startDate().isBefore(request.dateOfBirth())) {
-            throw new BadRequestException("Ngày tiếp nhận không được trước ngày sinh.");
-        }
+        validateBirthDate(request.dateOfBirth(), request.startDate());
         ResidencyEventService.checkDate(request.startDate());
         Apartment apartment = apartmentRepository.findById(request.apartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy căn hộ đã chọn."));
@@ -83,11 +84,13 @@ public class ResidentService {
     public ResidentResponse updateDetails(@NotNull @Positive Long id,
                                           @Valid @NotNull ResidentDetailsUpdateRequest request) {
         Resident resident = lockResident(id);
+        if (request.dateOfBirth() != null) {
+            LocalDate firstKnownStart = membershipRepository.findEarliestStartDate(id).orElse(resident.getMoveInDate());
+            validateBirthDate(request.dateOfBirth(), firstKnownStart);
+            resident.setDateOfBirth(request.dateOfBirth());
+        }
         if (request.fullName() != null) {
             resident.setFullName(request.fullName());
-        }
-        if (request.dateOfBirth() != null) {
-            resident.setDateOfBirth(request.dateOfBirth());
         }
         if (request.cccd() != null) {
             resident.setCccd(optionalText(request.cccd()));
@@ -108,6 +111,12 @@ public class ResidentService {
     private Resident lockResident(Long id) {
         return residentRepository.findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy hồ sơ cư dân."));
+    }
+
+    private void validateBirthDate(LocalDate birthDate, LocalDate firstKnownStart) {
+        if (birthDate != null && firstKnownStart != null && birthDate.isAfter(firstKnownStart)) {
+            throw new BadRequestException("Ngày sinh không được sau ngày bắt đầu cư trú đầu tiên đã ghi nhận.");
+        }
     }
 
     private Resident findResident(Long id) {

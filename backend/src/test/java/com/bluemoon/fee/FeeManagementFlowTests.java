@@ -3,6 +3,7 @@ package com.bluemoon.fee;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -28,6 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
+@EnabledIfEnvironmentVariable(named = "BLUEMOON_FLOW_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class FeeManagementFlowTests {
 
     @Autowired private MockMvc mvc;
@@ -39,7 +41,7 @@ class FeeManagementFlowTests {
     @BeforeEach
     void verifyLocalDatabase() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo("bluemoon_db");
+                .isEqualTo(System.getenv("BLUEMOON_FLOW_TEST_DB"));
     }
 
     @Test

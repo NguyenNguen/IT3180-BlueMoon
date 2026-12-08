@@ -100,7 +100,8 @@ public class PaymentService {
      */
     @Transactional
     public PaymentResponse recordPayment(PaymentRequest request) {
-        Apartment apartment = apartmentRepository.findById(request.getApartmentId())
+        // Lock even for a first contribution, when there is no payment row to lock yet.
+        Apartment apartment = apartmentRepository.findForCollectionById(request.getApartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy căn hộ với ID: " + request.getApartmentId()));
 

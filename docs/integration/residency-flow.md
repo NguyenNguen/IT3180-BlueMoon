@@ -24,6 +24,8 @@ Trang giữ định dạng `{ "items": [], "page": 0, "size": 20, "totalElements
 
 Căn nhận tầng 1–30 và diện tích dương với tối đa 6 chữ số phần nguyên, 2 chữ số phần thập phân. `apartmentType` là `KIOT`, `RESIDENTIAL` hoặc `PENTHOUSE`, mặc định `RESIDENTIAL`. `status` là `OCCUPIED` hoặc `VACANT`, mặc định `OCCUPIED`. Biến động cư trú giữ nguyên trạng thái căn. PATCH bỏ qua giá trị null hoặc trường vắng mặt. Dùng chuỗi rỗng để xóa chủ căn, điện thoại chủ căn hoặc các trường tùy chọn `cccd`, `gender`, `phone`, `relationshipToOwner` ở PATCH chi tiết. Giới tính nhận `NAM`, `NU`, `KHAC`. CCCD chưa khai được lưu null. MySQL giữ tính duy nhất cho CCCD đã khai và mã căn.
 
+Khi tiếp nhận hoặc sửa hồ sơ, ngày sinh phải từ ngày bắt đầu cư trú đầu tiên đã ghi nhận trở về trước. Quy tắc vẫn dùng mốc đầu tiên sau khi cư dân chuyển căn hoặc được tiếp nhận lại. Nếu hồ sơ cũ thiếu mốc, hệ thống giữ nguyên dữ liệu và áp dụng quy tắc này khi đã có ngày bắt đầu.
+
 ### Ví dụ cho FE
 
 Tạo căn qua `POST /api/apartments`.
@@ -76,11 +78,16 @@ Dùng MySQL 8.4 riêng trên loopback và JDK biên dịch được release 21. 
 
 Đặt `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` theo DB fixture. Đặt `BE1_ACCOUNT_TEST_DB`, `BE1_RESIDENCE_TEST_DB`, `BE1_EVENT_TEST_DB` cùng tên DB fixture. Đặt `BE1_FRESH_TEST_DB`, `BE1_FRESH_TEST_URL` theo DB fresh. Tài khoản fixture cần SELECT và quyền ghi/xóa dữ liệu thử trên `users`, `apartments`, `residents`, `residency_logs`, `residency_absences`, `residency_memberships`. Cấp `TRIGGER` trên bảng membership trong DB test để mô phỏng lỗi lúc chèn đợt ở căn đích. Tài khoản fresh cần SELECT và INSERT vào `users`.
 
+Để chạy cả luồng 3 và 4, đặt thêm `BLUEMOON_FLOW_TEST_DB` bằng tên DB fixture. Tài khoản DB test cần quyền INSERT/UPDATE/DELETE trên `fee_types`, `fee_campaigns`, `payments` và `vehicles` để tạo, kiểm tra và dọn fixture.
+
 Chạy từ thư mục `backend`.
 
 ~~~powershell
 .\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ResidencyLifecycleHttpTests,ResidencyHttpTests,ResidencyEventTests,ApartmentResidentTests' test
+.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=Flows234HttpTests,FeeManagementFlowTests,PaymentFlowTests' test
 .\mvnw.cmd --batch-mode --no-transfer-progress clean test
 ~~~
 
 `ResidencyLifecycleHttpTests` đăng ký và duyệt tài khoản, lấy JWT qua đăng nhập thật, tạo căn và hồ sơ từ HTTP, kiểm tra vai trò, khóa tài khoản, biến động, hiện diện, đồng thời và rollback. FE do thành viên phụ trách giao diện tích hợp từ các route trên.
+
+`Flows234HttpTests` dùng JWT theo từng vai trò để kiểm tra từ căn hộ và cư trú đến sinh công nợ, ghi thanh toán và đọc số liệu. Bộ test xác nhận công nợ vẫn gắn với căn đã lập khi cư dân chuyển căn, khoản nộp vượt số dư bị từ chối và các khoản đóng góp gửi đồng thời được lưu đủ.

@@ -13,6 +13,9 @@ public interface ResidencyMembershipRepository extends JpaRepository<ResidencyMe
 
     boolean existsByResidentId(Long residentId);
 
+    @Query("select min(m.startDate) from ResidencyMembership m where m.resident.id = :residentId")
+    Optional<LocalDate> findEarliestStartDate(Long residentId);
+
     @Query("""
             select count(m) from ResidencyMembership m
             where m.apartment.id = :apartmentId and m.startDate <= :date
