@@ -10,6 +10,10 @@ public record ResidencyEventRequest(
         @NotBlank String changeType,
         @NotNull LocalDate startDate,
         LocalDate endDate,
-        String reason
+        String reason,
+        LocalDate expectedReturnDate
 ) {
+    public ResidencyEventRequest(String changeType, LocalDate startDate, LocalDate endDate, String reason) {
+        this(changeType, startDate, endDate, reason, null);
+    }
 }

@@ -15,13 +15,17 @@ final class Be1Pagination {
     }
 
     static Pageable byId(Pageable requested) {
+        return withSort(requested, BY_ID);
+    }
+
+    static Pageable withSort(Pageable requested, Sort sort) {
         if (requested.isUnpaged()) {
-            return PageRequest.of(0, 20, BY_ID);
+            return PageRequest.of(0, 20, sort);
         }
         if (requested.getPageSize() > 100) {
             throw new BadRequestException("Kích thước trang tối đa là 100.");
         }
-        return PageRequest.of(requested.getPageNumber(), requested.getPageSize(), BY_ID);
+        return PageRequest.of(requested.getPageNumber(), requested.getPageSize(), sort);
     }
 
     static <T> PageResponse<T> toResponse(Page<T> page) {
