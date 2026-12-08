@@ -38,6 +38,7 @@ export const RESIDENCY_CHANGE_TYPE = {
     TAM_VANG: { label: 'Tạm vắng', color: 'orange' },
     CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
     CHUYEN_DI: { label: 'Chuyển đi', color: 'default' },
+    QUAY_VE: { label: 'Quay về', color: 'cyan' }, // thêm bởi database/migrations/001_residency_absences.sql
 };
 
 export const FEE_CATEGORY = {
