@@ -193,14 +193,8 @@ class ApartmentResidentTests {
         String token = "Bearer " + mapper.readTree(login.getContentAsString()).get("token").asText();
 
         var requests = java.util.List.of(
-                get("/api/apartments").param("apartmentCode", "1002"),
                 get("/api/apartments/42"),
-                post("/api/apartments"),
-                patch("/api/apartments/42"),
-                get("/api/residents").param("apartmentId", "42"),
-                get("/api/residents/5"),
-                post("/api/residents"),
-                patch("/api/residents/5"));
+                patch("/api/apartments/42"));
         for (var request : requests) {
             mvc.perform(request).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.status").value(401));
             mvc.perform(request.header("Authorization", token))

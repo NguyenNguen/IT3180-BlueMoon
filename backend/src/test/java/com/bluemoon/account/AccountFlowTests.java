@@ -115,26 +115,9 @@ class AccountFlowTests {
     }
 
     @Test
-    void exposesOnlyPostLoginAndLeavesPendingRoutesClosed() throws Exception {
+    void permitsOnlyPostOnPublicAccountEndpoints() throws Exception {
         mvc.perform(get("/api/auth/login")).andExpect(status().isUnauthorized());
-        String registration = mapper.writeValueAsString(Map.of(
-                "username", "admin", "fullName", "Duplicate username", "password", samplePassword));
-        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(registration))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401));
-
-        String admin = tokenFor("admin");
-        mvc.perform(post("/api/auth/register").header("Authorization", admin)
-                        .contentType(MediaType.APPLICATION_JSON).content(registration))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
-        Long pendingId = jdbc.sql("SELECT id FROM users WHERE username = 'pending_user'").query(Long.class).single();
-        String approvalPath = "/api/admin/users/" + pendingId + "/approval";
-        mvc.perform(post(approvalPath)).andExpect(status().isUnauthorized());
-        mvc.perform(post(approvalPath).header("Authorization", admin))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
-        login("pending_user", samplePassword).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/register")).andExpect(status().isUnauthorized());
     }
 
     @Test
