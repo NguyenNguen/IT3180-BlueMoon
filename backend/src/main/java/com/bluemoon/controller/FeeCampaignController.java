@@ -69,7 +69,7 @@ public class FeeCampaignController {
      * Deletes a campaign if no payment or debt records have been generated yet.
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public ResponseEntity<Void> deleteCampaign(@PathVariable Long id) {
         feeCampaignService.delete(id);
         return ResponseEntity.noContent().build();

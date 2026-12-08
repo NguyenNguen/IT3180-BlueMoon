@@ -78,6 +78,20 @@ public class PaymentService {
     }
 
     /**
+     * Retrieves a single payment record by its ID.
+     *
+     * @param id payment record ID
+     * @return matching {@link PaymentResponse}
+     */
+    @Transactional(readOnly = true)
+    public PaymentResponse getPaymentById(Long id) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy phiếu thu với ID: " + id));
+        return toResponse(payment);
+    }
+
+    /**
      * Records a fee payment (full or partial) for mandatory/parking fees,
      * or accumulates a voluntary contribution for charity/fund campaigns.
      *
