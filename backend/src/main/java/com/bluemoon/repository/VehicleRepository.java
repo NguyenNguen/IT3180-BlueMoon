@@ -2,6 +2,8 @@ package com.bluemoon.repository;
 
 import com.bluemoon.entity.Vehicle;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -50,4 +52,32 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     // Additional function
     // Count active vehicles ('ACTIVE') by type ('XE_MAY' or 'O_TO') for a given apartment to automatically calculate monthly parking fees
     long countByApartmentIdAndVehicleTypeAndStatus(Long apartmentId, String vehicleType, String status);
+
+    boolean existsByLicensePlateIgnoreCase(String licensePlate);
+
+    boolean existsByLicensePlateIgnoreCaseAndIdNot(String licensePlate, Long id);
+
+    long countByStatus(String status);
+
+    long countByVehicleTypeAndStatus(String vehicleType, String status);
+
+    @Query("SELECT v FROM Vehicle v JOIN FETCH v.apartment WHERE v.id = :id")
+    Optional<Vehicle> findWithApartmentById(@Param("id") Long id);
+
+    @Query("""
+            SELECT v FROM Vehicle v JOIN FETCH v.apartment a
+            WHERE (:apartmentId IS NULL OR a.id = :apartmentId)
+              AND (:apartmentCode IS NULL OR LOWER(a.apartmentCode) = LOWER(:apartmentCode))
+              AND (:vehicleType IS NULL OR v.vehicleType = :vehicleType)
+              AND (:status IS NULL OR v.status = :status)
+              AND (:licensePlate IS NULL OR LOWER(v.licensePlate) LIKE LOWER(CONCAT('%', :licensePlate, '%')))
+            ORDER BY v.id DESC
+            """)
+    List<Vehicle> searchVehicles(
+            @Param("apartmentId") Long apartmentId,
+            @Param("apartmentCode") String apartmentCode,
+            @Param("vehicleType") String vehicleType,
+            @Param("status") String status,
+            @Param("licensePlate") String licensePlate
+    );
 }
