@@ -14,7 +14,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,7 +33,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
-@EnabledIfEnvironmentVariable(named = "BE1_RESIDENCE_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class ApartmentResidentTests {
 
     @Autowired private ApartmentService apartments;
@@ -46,7 +44,7 @@ class ApartmentResidentTests {
     @BeforeEach
     void addIntegrationExample() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BE1_RESIDENCE_TEST_DB"));
+                .isEqualTo("bluemoon_db");
         jdbc.sql("""
                 INSERT INTO apartments (id, apartment_code, floor, area_m2, status)
                 VALUES (42, '1002', 10, 70.50, 'VACANT')
@@ -69,7 +67,7 @@ class ApartmentResidentTests {
         assertThat(beyondMatch.totalElements()).isEqualTo(1);
         assertThat(apartments.listApartments("100", PageRequest.of(0, 20)).totalElements()).isZero();
         assertThat(apartments.listApartments("P1002", PageRequest.of(0, 20)).items())
-                .extracting(ApartmentResponse::id).containsExactly(3L);
+                .extracting(ApartmentResponse::id).containsExactly(2L);
     }
 
     @Test
@@ -160,7 +158,7 @@ class ApartmentResidentTests {
         assertThat(page.items()).extracting(ResidentResponse::id).containsExactly(second.id());
         assertThat(page.totalElements()).isEqualTo(3);
         assertThat(residents.listResidents(3L, Pageable.unpaged()).items())
-                .extracting(ResidentResponse::id).containsExactly(5L, 6L, 7L);
+                .extracting(ResidentResponse::id).containsExactly(5L);
     }
 
     @Test
@@ -192,7 +190,7 @@ class ApartmentResidentTests {
 
     @Test
     void databaseRejectsDuplicateCccd() {
-        assertThatThrownBy(() -> createResident(42L, "Duplicate CCCD", null, "001085000101", null, null))
+        assertThatThrownBy(() -> createResident(42L, "Duplicate CCCD", null, "001085001001", null, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

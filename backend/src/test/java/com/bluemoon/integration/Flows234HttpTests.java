@@ -5,7 +5,6 @@ import com.bluemoon.service.ResidencyEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -31,7 +30,6 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
-@EnabledIfEnvironmentVariable(named = "BLUEMOON_FLOW_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class Flows234HttpTests {
 
     @LocalServerPort private int port;
@@ -54,7 +52,7 @@ class Flows234HttpTests {
     @BeforeEach
     void authenticateTestRoles() throws Exception {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BLUEMOON_FLOW_TEST_DB"));
+                .isEqualTo("bluemoon_db");
         insertAccount("ADMIN");
         insertAccount("MANAGER");
         insertAccount("ACCOUNTANT");
@@ -73,7 +71,8 @@ class Flows234HttpTests {
             jdbc.sql("DELETE FROM fee_types WHERE id IN (:ids)").param("ids", feeTypes).update();
         }
         if (!apartments.isEmpty()) {
-            jdbc.sql("DELETE FROM residency_logs WHERE apartment_id IN (:ids)").param("ids", apartments).update();
+            jdbc.sql("DELETE FROM residency_logs WHERE apartment_id IN (:ids) OR destination_apartment_id IN (:ids)")
+                    .param("ids", apartments).update();
             jdbc.sql("DELETE FROM residency_memberships WHERE apartment_id IN (:ids)").param("ids", apartments).update();
             jdbc.sql("DELETE FROM apartments WHERE id IN (:ids)").param("ids", apartments).update();
         }
@@ -260,6 +259,9 @@ class Flows234HttpTests {
 
     private JsonNode json(int code, HttpResponse<String> response) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(code);
+        if (response.body() == null || response.body().isBlank()) {
+            return mapper.nullNode();
+        }
         return mapper.readTree(response.body());
     }
 }

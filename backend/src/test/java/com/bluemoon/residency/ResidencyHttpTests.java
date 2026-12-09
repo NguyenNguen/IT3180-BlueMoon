@@ -7,7 +7,6 @@ import com.bluemoon.service.ResidencyEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -30,7 +29,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
-@EnabledIfEnvironmentVariable(named = "BE1_EVENT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class ResidencyHttpTests {
 
     @LocalServerPort private int port;
@@ -47,7 +45,7 @@ class ResidencyHttpTests {
     @BeforeEach
     void insertFixture() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BE1_EVENT_TEST_DB"));
+                .isEqualTo("bluemoon_db");
         jdbc.sql("INSERT INTO apartments (id, apartment_code, floor, area_m2) VALUES (42, '1002', 10, 70.50)")
                 .update();
         fixtureInserted = true;
@@ -255,7 +253,7 @@ class ResidencyHttpTests {
                 INSERT INTO users (username, password_hash, full_name, role, is_active)
                 VALUES (:username, :hash, :fullName, :role, TRUE)
                 """).params(Map.of("username", username, "hash", passwordEncoder.encode(password),
-                        "fullName", username, "role", role)).update();
+                "fullName", username, "role", role)).update();
     }
 
     private HttpResponse<String> login(String username, String password) throws IOException, InterruptedException {
@@ -288,7 +286,7 @@ class ResidencyHttpTests {
             request.header("Content-Type", "application/json");
         }
         return http.send(request.method(method,
-                body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(),
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build(),
                 HttpResponse.BodyHandlers.ofString());
     }
 }

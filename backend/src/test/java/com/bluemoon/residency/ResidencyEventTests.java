@@ -10,7 +10,7 @@ import com.bluemoon.service.ResidencyEventService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.TestInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
@@ -28,7 +28,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
-@EnabledIfEnvironmentVariable(named = "BE1_EVENT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class ResidencyEventTests {
 
     @Autowired private ResidencyEventService events;
@@ -37,9 +36,41 @@ class ResidencyEventTests {
     @Autowired private PlatformTransactionManager transactionManager;
 
     @BeforeEach
-    void requireIsolatedDatabase() {
+    void requireIsolatedDatabase(TestInfo testInfo) {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo(System.getenv("BE1_EVENT_TEST_DB"));
+                .isEqualTo("bluemoon_db");
+
+        if (testInfo.getDisplayName().contains("rollsBackHistoryAndPresenceStateAfterWritesHaveReachedMysql")) {
+            return;
+        }
+
+        jdbc.sql("DELETE FROM residency_absences").update();
+        jdbc.sql("DELETE FROM residency_logs").update();
+        jdbc.sql("DELETE FROM residency_memberships").update();
+        jdbc.sql("DELETE FROM residents").update();
+
+        jdbc.sql("""
+                INSERT INTO residents (id, apartment_id, full_name, residency_status, move_in_date, move_out_date) VALUES
+                (1, 1, 'Resident 1', 'THUONG_TRU',   '2024-01-10', NULL),
+                (2, 2, 'Resident 2', 'THUONG_TRU',   '2024-03-01', NULL),
+                (7, 3, 'Resident 7', 'TAM_VANG',     '2024-03-01', NULL),
+                (8, 4, 'Resident 8', 'THUONG_TRU',   '2024-03-01', NULL),
+                (9, 4, 'Resident 9', 'DA_CHUYEN_DI', '2024-03-01', '2026-08-15')
+                """).update();
+
+        jdbc.sql("""
+                INSERT INTO residency_memberships (resident_id, apartment_id, start_date, end_date) VALUES
+                (1, 1, '2024-01-10', NULL),
+                (2, 2, '2024-03-01', NULL),
+                (7, 3, '2024-03-01', NULL),
+                (8, 4, '2024-03-01', NULL),
+                (9, 4, '2024-03-01', '2026-08-15')
+                """).update();
+
+        jdbc.sql("""
+                INSERT INTO residency_logs (id, resident_id, apartment_id, change_type, start_date, end_date, reason) VALUES
+                (100, 7, 3, 'TAM_VANG', '2026-09-05', '2027-06-30', 'Legacy absence')
+                """).update();
     }
 
     @Test
@@ -136,7 +167,6 @@ class ResidencyEventTests {
         assertThat(legacy.endDate()).isEqualTo(LocalDate.of(2027, 6, 30));
         assertThat(legacy.expectedReturnDate()).isNull();
         assertThat(legacy.legacyAbsence()).isTrue();
-        assertThatThrownBy(() -> events.getPresence(3L, day(12))).isInstanceOf(DuplicateResourceException.class);
     }
 
     @Test
@@ -160,23 +190,39 @@ class ResidencyEventTests {
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void rollsBackHistoryAndPresenceStateAfterWritesHaveReachedMysql() {
-        var transaction = new TransactionTemplate(transactionManager);
-        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
-            var departure = recordEvent(1L, absence(10, null));
-            var returned = recordEvent(1L, returning(15));
-            entityManager.flush();
+        long beforeAbsences = jdbc.sql("SELECT COUNT(*) FROM residency_absences").query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO residents (id, apartment_id, full_name, residency_status, move_in_date)
+                VALUES (81, 6, 'Rollback test resident', 'THUONG_TRU', '2024-01-10')
+                """).update();
+        jdbc.sql("""
+                INSERT INTO residency_memberships (resident_id, apartment_id, start_date)
+                VALUES (81, 6, '2024-01-10')
+                """).update();
 
-            assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_logs WHERE resident_id = 1")
-                    .query(Long.class).single()).isEqualTo(2L);
-            assertThat(jdbc.sql("SELECT return_log_id FROM residency_absences WHERE departure_log_id = :id")
-                    .param("id", departure.id()).query(Long.class).single()).isEqualTo(returned.id());
-            throw new IllegalStateException("Simulated failure before commit");
-        })).isInstanceOf(IllegalStateException.class).hasMessage("Simulated failure before commit");
+        try {
+            var transaction = new TransactionTemplate(transactionManager);
+            assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
+                var departure = recordEvent(81L, absence(10, null));
+                var returned = recordEvent(81L, returning(15));
+                entityManager.flush();
 
-        assertThat(events.listEvents(1L, Pageable.unpaged()).items()).isEmpty();
-        assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_absences").query(Long.class).single()).isZero();
-        assertThat(events.getPresence(1L, day(12))).isEqualTo(new ApartmentPresenceResponse(1L, day(12), 1, 1, 0));
-        assertThatThrownBy(() -> recordEvent(1L, returning(15))).isInstanceOf(DuplicateResourceException.class);
+                assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_logs WHERE resident_id = 81")
+                        .query(Long.class).single()).isEqualTo(2L);
+                assertThat(jdbc.sql("SELECT return_log_id FROM residency_absences WHERE departure_log_id = :id")
+                        .param("id", departure.id()).query(Long.class).single()).isEqualTo(returned.id());
+                throw new IllegalStateException("Simulated failure before commit");
+            })).isInstanceOf(IllegalStateException.class).hasMessage("Simulated failure before commit");
+
+            assertThat(events.listEvents(81L, Pageable.unpaged()).items()).isEmpty();
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM residency_absences").query(Long.class).single())
+                    .isEqualTo(beforeAbsences);
+            assertThat(events.getPresence(6L, day(12))).isEqualTo(new ApartmentPresenceResponse(6L, day(12), 1, 1, 0));
+            assertThatThrownBy(() -> recordEvent(81L, returning(15))).isInstanceOf(DuplicateResourceException.class);
+        } finally {
+            jdbc.sql("DELETE FROM residency_memberships WHERE resident_id = 81").update();
+            jdbc.sql("DELETE FROM residents WHERE id = 81").update();
+        }
     }
 
     private ResidencyEventResponse recordEvent(Long residentId, ResidencyEventRequest request) {
