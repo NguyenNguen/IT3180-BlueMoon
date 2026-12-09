@@ -2,8 +2,6 @@ package com.bluemoon.service;
 
 import com.bluemoon.dto.payment.PaymentRequest;
 import com.bluemoon.dto.payment.PaymentResponse;
-import com.bluemoon.dto.statistic.ContributionStatisticResponse;
-import com.bluemoon.dto.statistic.DashboardStatisticResponse;
 import com.bluemoon.entity.Apartment;
 import com.bluemoon.entity.FeeCampaign;
 import com.bluemoon.entity.FeeType;
@@ -14,9 +12,7 @@ import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.FeeCampaignRepository;
 import com.bluemoon.repository.PaymentRepository;
-import com.bluemoon.repository.ResidentRepository;
 import com.bluemoon.repository.UserRepository;
-import com.bluemoon.repository.VehicleRepository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -28,8 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Service handling fee collection, voluntary contributions, payment history lookup,
- * and financial statistics (Flow 4 & Flow 6).
+ * Service handling fee collection, voluntary contributions, and payment history lookup (Flow 4).
  */
 @Service
 @RequiredArgsConstructor
@@ -45,8 +40,6 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final FeeCampaignRepository feeCampaignRepository;
     private final ApartmentRepository apartmentRepository;
-    private final ResidentRepository residentRepository;
-    private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
 
     /**
@@ -125,70 +118,6 @@ public class PaymentService {
         payment.setCollectedBy(collector);
 
         return toResponse(paymentRepository.save(payment));
-    }
-
-    /**
-     * Computes aggregated overview metrics for the management dashboard.
-     *
-     * @return {@link DashboardStatisticResponse} containing apartment, resident, and revenue counts
-     */
-    @Transactional(readOnly = true)
-    public DashboardStatisticResponse getDashboardStatistics() {
-        List<Payment> allPayments = paymentRepository.findAll();
-
-        BigDecimal totalAmountDue = allPayments.stream()
-                .map(p -> p.getAmountDue() != null ? p.getAmountDue() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        BigDecimal totalAmountPaid = allPayments.stream()
-                .map(p -> p.getAmountPaid() != null ? p.getAmountPaid() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        long unpaidCount = allPayments.stream()
-                .filter(p -> !STATUS_PAID.equalsIgnoreCase(p.getStatus()))
-                .count();
-
-        long occupiedCount = apartmentRepository.findByStatus("OCCUPIED").size();
-
-        return DashboardStatisticResponse.builder()
-                .totalApartments(apartmentRepository.count())
-                .occupiedApartments(occupiedCount)
-                .totalResidents(residentRepository.count())
-                .totalVehicles(vehicleRepository.count())
-                .totalAmountDue(totalAmountDue)
-                .totalAmountPaid(totalAmountPaid)
-                .unpaidPaymentCount(unpaidCount)
-                .build();
-    }
-
-    /**
-     * Summarizes voluntary contributions for a specific fundraising campaign.
-     *
-     * @param campaignId ID of the voluntary campaign
-     * @return {@link ContributionStatisticResponse} with participant count and total collected amount
-     */
-    @Transactional(readOnly = true)
-    public ContributionStatisticResponse getContributionStatistics(Long campaignId) {
-        FeeCampaign campaign = feeCampaignRepository.findById(campaignId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy đợt thu với ID: " + campaignId));
-
-        if (!CATEGORY_VOLUNTARY.equalsIgnoreCase(campaign.getFeeType().getCategory())) {
-            throw new BadRequestException("Đợt thu này không thuộc nhóm đóng góp tự nguyện.");
-        }
-
-        List<Payment> contributions = paymentRepository.findByCampaignId(campaignId);
-
-        BigDecimal totalCollected = contributions.stream()
-                .map(p -> p.getAmountPaid() != null ? p.getAmountPaid() : BigDecimal.ZERO)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        return ContributionStatisticResponse.builder()
-                .campaignId(campaign.getId())
-                .campaignTitle(campaign.getTitle())
-                .participatingApartments(contributions.size())
-                .totalCollected(totalCollected)
-                .build();
     }
 
     private Payment handleVoluntaryContribution(

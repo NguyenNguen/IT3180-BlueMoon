@@ -63,4 +63,6 @@ public interface ResidentRepository extends JpaRepository<Resident, Long> {
      * @return a list of residents matching the given status
      */
     List<Resident> findByResidencyStatus(String residencyStatus);
+
+    long countByResidencyStatus(String residencyStatus);
 }
