@@ -48,6 +48,7 @@ class VehicleFlowTests {
 
     @Test
     void enforcesVehicleRbacAndValidationRules() throws Exception {
+        String admin = token("admin");
         String manager = token("manager1");
         String accountant = token("ketoan1");
 
@@ -117,16 +118,39 @@ class VehicleFlowTests {
                 .andExpect(jsonPath("$.vehicleType").value("O_TO"))
                 .andExpect(jsonPath("$.ownerName").value("Chủ xe B"));
 
+        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", vacantAptId, "licensePlate", plate, "vehicleType", "O_TO"))))
+                .andExpect(status().isBadRequest());
+
         // ACCOUNTANT không được hủy / xóa xe -> 403
+        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", occupiedAptId, "licensePlate", plate, "vehicleType", "O_TO",
+                                "status", "INACTIVE"))))
+                .andExpect(status().isForbidden());
         mvc.perform(patch("/api/vehicles/" + vehicleId + "/deactivate").header("Authorization", accountant))
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/vehicles/" + vehicleId).header("Authorization", accountant))
                 .andExpect(status().isForbidden());
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT status FROM vehicles WHERE id = ?").param(vehicleId).query(String.class).single())
+                .isEqualTo("ACTIVE");
 
         // MANAGER hủy gửi xe -> 200 ACTIVE -> INACTIVE
         mvc.perform(patch("/api/vehicles/" + vehicleId + "/deactivate").header("Authorization", manager))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("INACTIVE"));
+        mvc.perform(patch("/api/vehicles/" + vehicleId + "/deactivate").header("Authorization", manager))
+                .andExpect(status().isBadRequest());
+        mvc.perform(delete("/api/vehicles/" + vehicleId).header("Authorization", admin))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/vehicles/" + vehicleId).header("Authorization", manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT apartment_id, vehicle_type, status FROM vehicles WHERE license_plate = ?")
+                .param(plate).query().listOfRows()).containsExactly(Map.of(
+                        "apartment_id", occupiedAptId, "vehicle_type", "O_TO", "status", "INACTIVE"));
     }
 
     @Test
@@ -136,7 +160,7 @@ class VehicleFlowTests {
         String accountant = token("ketoan1");
 
         long aptId = insertApartment("V5P-" + shortId(), "OCCUPIED");
-        long motoFeeTypeId = createFeeType(admin, "Phí xe máy Flow5 " + shortId(), "GUI_XE", 70000);
+        long motoFeeTypeId = createFeeType(admin, "Gửi tháng Flow5 " + shortId(), "XE_MAY", 70000);
 
         String plate1 = "29M1-" + shortId().toUpperCase();
         String plate2 = "29M2-" + shortId().toUpperCase();
@@ -146,7 +170,8 @@ class VehicleFlowTests {
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", aptId,
                                 "licensePlate", plate1,
-                                "vehicleType", "XE_MAY"
+                                "vehicleType", "XE_MAY",
+                                "registeredDate", "2025-11-05"
                         ))))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
@@ -162,7 +187,7 @@ class VehicleFlowTests {
                 .andExpect(status().isCreated());
 
         // Đợt 1: 2 xe máy ACTIVE -> 140,000
-        long campaign1 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T01/2027", 1, 2027);
+        long campaign1 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T10/2025", 10, 2025, "2025-12-01");
         mvc.perform(post("/api/fee-campaigns/" + campaign1 + "/generate-payments")
                         .header("Authorization", accountant))
                 .andExpect(status().isOk());
@@ -175,9 +200,12 @@ class VehicleFlowTests {
         // Hủy 1 xe (DELETE soft-deactivate) -> chỉ còn 1 xe ACTIVE
         mvc.perform(delete("/api/vehicles/" + v1Id).header("Authorization", manager))
                 .andExpect(status().isNoContent());
+        mvc.perform(get("/api/vehicles/" + v1Id).header("Authorization", manager))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"))
+                .andExpect(jsonPath("$.registeredDate").value("2025-11-05"));
 
-        // Đợt 2: còn 1 xe máy ACTIVE -> 70,000
-        long campaign2 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T02/2027", 2, 2027);
+        // Kỳ tháng 11 được lập vào tháng 1. Hệ thống dùng trạng thái xe lúc sinh nợ.
+        long campaign2 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T11/2025", 11, 2025, "2026-01-01");
         mvc.perform(post("/api/fee-campaigns/" + campaign2 + "/generate-payments")
                         .header("Authorization", accountant))
                 .andExpect(status().isOk());
@@ -186,12 +214,97 @@ class VehicleFlowTests {
         BigDecimal due2 = jdbc.sql("SELECT amount_due FROM payments WHERE apartment_id = ? AND campaign_id = ?")
                 .params(aptId, campaign2).query(BigDecimal.class).single();
         assertThat(due2).isEqualByComparingTo("70000");
+        assertThat(jdbc.sql("SELECT amount_due FROM payments WHERE apartment_id = ? AND campaign_id = ?")
+                .params(aptId, campaign1).query(BigDecimal.class).single()).isEqualByComparingTo("140000");
     }
 
-    private long createFeeType(String bearerToken, String name, String category, long unitPrice) throws Exception {
+    @Test
+    void keepsTheCarGroupAndFrozenRateAfterRenamingASeededFee() throws Exception {
+        String admin = token("admin");
+        String manager = token("manager1");
+        String accountant = token("ketoan1");
+        long carFeeType = jdbc.sql("SELECT id FROM fee_types WHERE parking_vehicle_type = 'O_TO'")
+                .query(Long.class).single();
+        long chargedApartment = insertApartment("CAR-" + shortId(), "OCCUPIED");
+        long otherApartment = insertApartment("OTHER-" + shortId(), "OCCUPIED");
+        registerVehicle(accountant, chargedApartment, "O_TO");
+        registerVehicle(accountant, chargedApartment, "O_TO");
+        registerVehicle(accountant, chargedApartment, "XE_MAY");
+        registerVehicle(accountant, otherApartment, "XE_MAY");
+        long campaign = createCampaign(manager, carFeeType, "Gửi xe nhóm A", 11, 2025, "2026-01-01");
+
+        String displayName = "Dịch vụ hầm nhóm A " + shortId();
+        // Existing clients can rename a type without sending the new field.
+        mvc.perform(put("/api/fee-types/" + carFeeType).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "name", displayName, "category", "GUI_XE", "unitPrice", 1300000))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.parkingVehicleType").value("O_TO"));
+        mvc.perform(get("/api/fee-campaigns/" + campaign).header("Authorization", accountant))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.feeTypeName").value(displayName))
+                .andExpect(jsonPath("$.parkingVehicleType").value("O_TO"))
+                .andExpect(jsonPath("$.unitPrice").value(1200000));
+        mvc.perform(post("/api/fee-campaigns/" + campaign + "/generate-payments").header("Authorization", accountant))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/payments").header("Authorization", accountant)
+                        .param("campaignId", Long.toString(campaign)).param("apartmentId", Long.toString(chargedApartment)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].apartmentId").value(chargedApartment))
+                .andExpect(jsonPath("$[0].amountDue").value(2400000))
+                .andExpect(jsonPath("$[0].note").value("2 ô tô"));
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE campaign_id = ? AND apartment_id = ?")
+                .params(campaign, otherApartment).query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT amount_due FROM payments WHERE campaign_id = ? AND apartment_id = ?")
+                .params(campaign, chargedApartment).query(BigDecimal.class).single())
+                .isEqualByComparingTo("2400000");
+    }
+
+    @Test
+    void flagsUnknownLegacyParkingFeesUntilAnAdminClassifiesThem() throws Exception {
+        String admin = token("admin");
+        String manager = token("manager1");
+        String name = "Phí gửi xe chung " + shortId();
+        var oldPayload = Map.of("name", name, "category", "GUI_XE", "unitPrice", 123000);
+        mvc.perform(post("/api/fee-types").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(oldPayload)))
+                .andExpect(status().isBadRequest());
+        jdbc.sql("INSERT INTO fee_types (name, category, unit_price) VALUES (?, 'GUI_XE', 123000)")
+                .param(name).update();
+        long typeId = jdbc.sql("SELECT id FROM fee_types WHERE name = ?").param(name).query(Long.class).single();
+        jdbc.sql("""
+                INSERT INTO fee_campaigns (fee_type_id, title, unit_price, billing_month, billing_year, start_date)
+                VALUES (?, ?, 123000, 11, 2025, '2026-01-01')
+                """).params(typeId, name).update();
+        long campaignId = jdbc.sql("SELECT id FROM fee_campaigns WHERE fee_type_id = ?")
+                .param(typeId).query(Long.class).single();
+        var response = mvc.perform(get("/api/fee-types/" + typeId).header("Authorization", manager))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(response).path("parkingVehicleType").isNull()).isTrue();
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", manager))
+                .andExpect(status().isConflict());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE campaign_id = ?")
+                .param(campaignId).query(Long.class).single()).isZero();
+
+        mvc.perform(put("/api/fee-types/" + typeId).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "name", name, "category", "GUI_XE", "parkingVehicleType", "O_TO", "unitPrice", 123000))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.parkingVehicleType").value("O_TO"));
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", manager))
+                .andExpect(status().isOk());
+    }
+
+    private void registerVehicle(String token, long apartmentId, String type) throws Exception {
+        mvc.perform(post("/api/vehicles").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", apartmentId, "licensePlate", "TEST-" + shortId(), "vehicleType", type))))
+                .andExpect(status().isCreated());
+    }
+
+    private long createFeeType(String bearerToken, String name, String vehicleType, long unitPrice) throws Exception {
         String body = json.writeValueAsString(Map.of(
                 "name", name,
-                "category", category,
+                "category", "GUI_XE",
+                "parkingVehicleType", vehicleType,
                 "unitPrice", unitPrice,
                 "unit", "VND/xe/thang"
         ));
@@ -202,14 +315,14 @@ class VehicleFlowTests {
         return json.readTree(response).get("id").asLong();
     }
 
-    private long createCampaign(String bearerToken, long feeTypeId, String title, int month, int year) throws Exception {
+    private long createCampaign(String bearerToken, long feeTypeId, String title, int month, int year, String startDate)
+            throws Exception {
         String body = json.writeValueAsString(Map.of(
                 "feeTypeId", feeTypeId,
                 "title", title,
                 "billingMonth", month,
                 "billingYear", year,
-                "startDate", year + "-01-01",
-                "dueDate", year + "-01-20"
+                "startDate", startDate
         ));
         String response = mvc.perform(post("/api/fee-campaigns").header("Authorization", bearerToken)
                         .contentType(MediaType.APPLICATION_JSON).content(body))

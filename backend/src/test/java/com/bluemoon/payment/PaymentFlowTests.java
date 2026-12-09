@@ -185,6 +185,32 @@ class PaymentFlowTests {
     }
 
     @Test
+    void rejectsContributionOverflowWithoutChangingTheExistingBalance() throws Exception {
+        String admin = token("admin");
+        String accountant = token("ketoan1");
+        long feeTypeId = createFeeType(admin, "Quỹ giới hạn " + shortId(), "TU_NGUYEN", 0);
+        long apartmentId = insertApartment("T4L-" + shortId(), new BigDecimal("75.00"));
+        long campaignId = createCampaign(admin, feeTypeId, "Quỹ giới hạn", null, 2027);
+        var first = mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", apartmentId, "campaignId", campaignId, "payerName", "Người nộp đầu",
+                                "amountPaid", new BigDecimal("9999999999.99")))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long paymentId = json.readTree(first).path("id").asLong();
+        mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", apartmentId, "campaignId", campaignId, "payerName", "Lượt bị từ chối",
+                                "amountPaid", new BigDecimal("0.01")))))
+                .andExpect(status().isBadRequest());
+        var stored = mvc.perform(get("/api/payments/" + paymentId).header("Authorization", accountant))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.payerName").value("Người nộp đầu"))
+                .andExpect(jsonPath("$.status").value("DA_NOP")).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(stored).path("amountPaid").decimalValue()).isEqualByComparingTo("9999999999.99");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE apartment_id = ? AND campaign_id = ?")
+                .params(apartmentId, campaignId).query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
     void rejectsMissingDebtInvalidInputAndSupportsFiltering() throws Exception {
         String admin = token("admin");
         String accountant = token("ketoan1");
@@ -240,6 +266,35 @@ class PaymentFlowTests {
         mvc.perform(get("/api/payments/" + paymentId).header("Authorization", accountant))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.apartmentId").value(apartmentId));
+
+        long otherCampaign = createCampaign(admin, feeTypeId, "Đợt khác của cùng căn", 5, 2027);
+        mvc.perform(post("/api/fee-campaigns/" + otherCampaign + "/generate-payments")
+                        .header("Authorization", accountant))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", apartmentId, "campaignId", campaignId, "payerName", "Người nộp test",
+                                "amountPaid", 100000))))
+                .andExpect(status().isOk());
+        var byStatus = mvc.perform(get("/api/payments").header("Authorization", accountant)
+                        .param("status", "nop_mot_phan"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var partials = json.readTree(byStatus).valueStream().toList();
+        assertThat(partials).allMatch(row -> "NOP_MOT_PHAN".equals(row.path("status").asText()));
+        assertThat(partials).extracting(row -> row.path("id").asLong()).contains(paymentId);
+
+        mvc.perform(get("/api/payments").header("Authorization", accountant)
+                        .param("campaignId", Long.toString(campaignId)).param("apartmentId", Long.toString(apartmentId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(paymentId));
+        mvc.perform(get("/api/payments").header("Authorization", accountant)
+                        .param("campaignId", Long.toString(campaignId)).param("apartmentId", Long.toString(apartmentId))
+                        .param("status", "CHUA_NOP"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/payments").header("Authorization", accountant).param("status", "UNKNOWN"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/payments").header("Authorization", accountant).param("campaignId", "0"))
+                .andExpect(status().isBadRequest());
     }
 
     private long createFeeType(String bearerToken, String name, String category, long unitPrice) throws Exception {

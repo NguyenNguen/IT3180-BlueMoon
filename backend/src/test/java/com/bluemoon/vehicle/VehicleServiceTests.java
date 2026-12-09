@@ -123,7 +123,7 @@ class VehicleServiceTests {
                 .registeredDate(LocalDate.now().minusDays(10))
                 .build();
 
-        when(vehicleRepository.findWithApartmentById(7L)).thenReturn(Optional.of(existing));
+        when(vehicleRepository.findForUpdateById(7L)).thenReturn(Optional.of(existing));
         when(apartmentRepository.findById(5L)).thenReturn(Optional.of(vacantApt));
 
         VehicleRequest moveRequest = new VehicleRequest();
@@ -132,7 +132,7 @@ class VehicleServiceTests {
         moveRequest.setVehicleType("XE_MAY");
         moveRequest.setStatus("ACTIVE");
 
-        assertThatThrownBy(() -> vehicleService.update(7L, moveRequest))
+        assertThatThrownBy(() -> vehicleService.update(7L, moveRequest, true))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -146,7 +146,7 @@ class VehicleServiceTests {
                 .vehicleType("XE_MAY")
                 .status("ACTIVE")
                 .build();
-        when(vehicleRepository.findWithApartmentById(3L)).thenReturn(Optional.of(active));
+        when(vehicleRepository.findForUpdateById(3L)).thenReturn(Optional.of(active));
         when(vehicleRepository.save(any(Vehicle.class))).thenAnswer(inv -> inv.getArgument(0));
 
         VehicleResponse deactivated = vehicleService.deactivate(3L);

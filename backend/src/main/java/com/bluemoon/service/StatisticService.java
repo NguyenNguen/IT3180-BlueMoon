@@ -18,6 +18,7 @@ import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.FeeCampaignRepository;
 import com.bluemoon.repository.PaymentRepository;
+import com.bluemoon.repository.ResidencyAbsenceRepository;
 import com.bluemoon.repository.ResidentRepository;
 import com.bluemoon.repository.UtilityBillRepository;
 import com.bluemoon.repository.VehicleRepository;
@@ -27,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,13 +50,14 @@ public class StatisticService {
 
     private static final String RESIDENT_PERMANENT = "THUONG_TRU";
     private static final String RESIDENT_TEMPORARY = "TAM_TRU";
-    private static final String RESIDENT_ABSENT = "TAM_VANG";
+    private static final String RESIDENT_LEGACY_ABSENT = "TAM_VANG";
 
     private static final String VEHICLE_ACTIVE = "ACTIVE";
     private static final String VEHICLE_MOTORBIKE = "XE_MAY";
     private static final String VEHICLE_CAR = "O_TO";
 
     private static final String CATEGORY_VOLUNTARY = "TU_NGUYEN";
+    private static final Set<String> DEBT_FEE_CATEGORIES = Set.of("BAT_BUOC", "GUI_XE");
 
     private static final String PAYMENT_UNPAID = "CHUA_NOP";
     private static final String PAYMENT_PARTIAL = "NOP_MOT_PHAN";
@@ -71,10 +74,12 @@ public class StatisticService {
 
     private final ApartmentRepository apartmentRepository;
     private final ResidentRepository residentRepository;
+    private final ResidencyAbsenceRepository absenceRepository;
     private final VehicleRepository vehicleRepository;
     private final PaymentRepository paymentRepository;
     private final FeeCampaignRepository feeCampaignRepository;
     private final UtilityBillRepository utilityBillRepository;
+    private final Clock statisticClock;
 
     /**
      * Computes aggregated overview metrics for the management dashboard.
@@ -87,6 +92,7 @@ public class StatisticService {
      */
     public DashboardStatisticResponse getDashboardStatistics(Integer month, Integer year) {
         validatePeriod(month, year, true);
+        LocalDate today = LocalDate.now(statisticClock);
 
         long totalApartments = apartmentRepository.count();
         long occupiedApartments = apartmentRepository.countByStatus(APARTMENT_OCCUPIED);
@@ -95,15 +101,15 @@ public class StatisticService {
         long totalResidents = residentRepository.count();
         long permanentResidents = residentRepository.countByResidencyStatus(RESIDENT_PERMANENT);
         long temporaryResidents = residentRepository.countByResidencyStatus(RESIDENT_TEMPORARY);
-        long absentResidents = residentRepository.countByResidencyStatus(RESIDENT_ABSENT);
-        long activeResidents = permanentResidents + temporaryResidents + absentResidents;
+        long activeResidents = permanentResidents + temporaryResidents
+                + residentRepository.countByResidencyStatus(RESIDENT_LEGACY_ABSENT);
+        long absentResidents = absenceRepository.countAbsentOn(null, today);
 
         long totalVehicles = vehicleRepository.count();
         long activeVehicles = vehicleRepository.countByStatus(VEHICLE_ACTIVE);
         long motorbikeCount = vehicleRepository.countByVehicleTypeAndStatus(VEHICLE_MOTORBIKE, VEHICLE_ACTIVE);
         long carCount = vehicleRepository.countByVehicleTypeAndStatus(VEHICLE_CAR, VEHICLE_ACTIVE);
 
-        LocalDate today = LocalDate.now();
         int targetMonth = month != null ? month : today.getMonthValue();
         int targetYear = year != null ? year : today.getYear();
 
@@ -173,15 +179,15 @@ public class StatisticService {
             Integer year,
             String status,
             String apartmentCode) {
-        validatePeriod(month, year, campaignId == null);
+        validatePeriod(month, year, false);
 
         if (campaignId != null) {
             FeeCampaign campaign = feeCampaignRepository.findById(campaignId)
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "Không tìm thấy đợt thu với ID: " + campaignId));
-            if (CATEGORY_VOLUNTARY.equalsIgnoreCase(campaign.getFeeType().getCategory())) {
+            if (!DEBT_FEE_CATEGORIES.contains(campaign.getFeeType().getCategory())) {
                 throw new BadRequestException(
-                        "Đợt thu này thuộc nhóm đóng góp tự nguyện, không thuộc thống kê công nợ bắt buộc.");
+                        "Thống kê công nợ chỉ gồm đợt thu bắt buộc và gửi xe.");
             }
         }
 
@@ -190,7 +196,7 @@ public class StatisticService {
         String normalizedCode = normalizeOptional(apartmentCode);
 
         List<Payment> rawPayments = paymentRepository.findMandatoryPaymentsForStatistics(
-                campaignId, year, month, queryStatus, normalizedCode);
+                DEBT_FEE_CATEGORIES, campaignId, year, month, queryStatus, normalizedCode);
 
         List<Payment> filteredPayments = PAYMENT_FILTER_UNPAID_ALL.equals(normalizedStatus)
                 ? rawPayments.stream()
@@ -295,7 +301,7 @@ public class StatisticService {
             Integer year,
             String utilityType,
             String status) {
-        validatePeriod(month, year, true);
+        validatePeriod(month, year, false);
         String normalizedType = validateOptionalUtilityType(utilityType);
         String normalizedStatus = validateOptionalUtilityStatus(status);
 
@@ -362,7 +368,7 @@ public class StatisticService {
                 ContributionItemResponse contribution = toContributionItem(payment);
                 voluntaryContributions.add(contribution);
                 totalVoluntaryContributed = totalVoluntaryContributed.add(contribution.getAmountPaid());
-            } else if (!PAYMENT_PAID.equalsIgnoreCase(payment.getStatus())) {
+            } else if (DEBT_FEE_CATEGORIES.contains(category) && !PAYMENT_PAID.equalsIgnoreCase(payment.getStatus())) {
                 DebtItemResponse debtItem = toDebtItem(payment);
                 unpaidFees.add(debtItem);
                 totalFeeDebt = totalFeeDebt.add(debtItem.getAmountRemaining());

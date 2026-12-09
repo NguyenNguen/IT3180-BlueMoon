@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -127,6 +129,28 @@ class FeeManagementFlowTests {
                 .param(feeTypeId).query(Boolean.class).single();
         assertThat(isActive).isFalse();
 
+        long activeId = createFeeType(admin, "Phí khác " + shortId(), "BAT_BUOC", 6500);
+        var filtered = mvc.perform(get("/api/fee-types").header("Authorization", accountant)
+                        .param("category", "bat_buoc").param("activeOnly", "true"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var activeMandatory = json.readTree(filtered).valueStream().toList();
+        assertThat(activeMandatory).allMatch(row -> row.path("isActive").asBoolean()
+                && "BAT_BUOC".equals(row.path("category").asText()));
+        assertThat(activeMandatory).extracting(row -> row.path("id").asLong()).contains(activeId).doesNotContain(feeTypeId);
+        var includingInactive = mvc.perform(get("/api/fee-types").header("Authorization", accountant)
+                        .param("category", "BAT_BUOC").param("activeOnly", "false"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(includingInactive).valueStream().map(row -> row.path("id").asLong()).toList())
+                .contains(feeTypeId, activeId);
+        mvc.perform(get("/api/fee-types").header("Authorization", accountant).param("category", "INVALID"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(put("/api/fee-types/" + activeId).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "name", uniqueName.toUpperCase(Locale.ROOT),
+                                "category", "BAT_BUOC", "unitPrice", 6500))))
+                .andExpect(status().isBadRequest());
+
         // Không cho phép tạo đợt thu mới từ loại phí đã ngừng sử dụng -> 400
         mvc.perform(post("/api/fee-campaigns").header("Authorization", admin)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -138,6 +162,39 @@ class FeeManagementFlowTests {
                                 "startDate", "2027-02-01",
                                 "dueDate", "2027-02-15"
                         ))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void combinesCampaignYearMonthAndFeeTypeFilters() throws Exception {
+        String admin = token("admin");
+        String accountant = token("ketoan1");
+        long mandatory = createFeeType(admin, "Phí bộ lọc " + shortId(), "BAT_BUOC", 100);
+        long voluntary = createFeeType(admin, "Quỹ bộ lọc " + shortId(), "TU_NGUYEN", 0);
+        long feb34 = createCampaign(admin, mandatory, 2034, 2);
+        long feb35 = createCampaign(admin, mandatory, 2035, 2);
+        long apr34 = createCampaign(admin, mandatory, 2034, 4);
+        long voluntaryFeb34 = createCampaign(admin, voluntary, 2034, 2);
+        createCampaign(admin, voluntary, 2035, 4);
+        long annual34 = createCampaign(admin, voluntary, 2034, null);
+
+        assertCampaigns(accountant, Map.of("year", "2034"), feb34, apr34, voluntaryFeb34, annual34);
+        assertCampaigns(accountant, Map.of("month", "2"), feb34, feb35, voluntaryFeb34);
+        assertCampaigns(accountant, Map.of("feeTypeId", Long.toString(mandatory)), feb34, feb35, apr34);
+        assertCampaigns(accountant, Map.of("year", "2034", "month", "2"), feb34, voluntaryFeb34);
+        assertCampaigns(accountant, Map.of("year", "2034", "feeTypeId", Long.toString(mandatory)), feb34, apr34);
+        assertCampaigns(accountant, Map.of("month", "2", "feeTypeId", Long.toString(mandatory)), feb34, feb35);
+        assertCampaigns(accountant, Map.of("year", "2034", "month", "2", "feeTypeId", Long.toString(mandatory)), feb34);
+        assertCampaigns(accountant, Map.of("feeTypeId", Long.toString(Long.MAX_VALUE)));
+        assertCampaigns(accountant, Map.of("year", "2035", "month", "4", "feeTypeId", Long.toString(mandatory)));
+
+        for (var invalid : Map.of("year", "2019", "month", "13", "feeTypeId", "0").entrySet()) {
+            for (String value : new String[]{invalid.getValue(), "invalid", ""}) {
+                mvc.perform(get("/api/fee-campaigns").header("Authorization", accountant).param(invalid.getKey(), value))
+                        .andExpect(status().isBadRequest());
+            }
+        }
+        mvc.perform(get("/api/fee-campaigns").header("Authorization", accountant).param("month", "0"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -186,6 +243,16 @@ class FeeManagementFlowTests {
         BigDecimal frozenPrice = jdbc.sql("SELECT unit_price FROM fee_campaigns WHERE id = ?")
                 .param(campaignId).query(BigDecimal.class).single();
         assertThat(frozenPrice).isEqualByComparingTo("7000");
+        mvc.perform(put("/api/fee-types/" + feeTypeId).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "name", "Quỹ đổi nhóm " + shortId(), "category", "TU_NGUYEN", "unitPrice", 0))))
+                .andExpect(status().isConflict());
+        long otherType = createFeeType(admin, "Phí thay thế " + shortId(), "BAT_BUOC", 500);
+        mvc.perform(put("/api/fee-campaigns/" + campaignId).header("Authorization", manager)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "feeTypeId", otherType, "title", "Đổi loại phí", "billingYear", 2027,
+                                "billingMonth", 1, "startDate", "2027-01-01"))))
+                .andExpect(status().isBadRequest());
 
         // Sinh công nợ lần 1 -> sinh cho đúng tổng số căn OCCUPIED
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
@@ -226,7 +293,7 @@ class FeeManagementFlowTests {
         String admin = token("admin");
         String accountant = token("ketoan1");
 
-        long carFeeTypeId = createFeeType(admin, "Phí gửi xe ô tô test " + shortId(), "GUI_XE", 1200000);
+        long carFeeTypeId = createFeeType(admin, "Phí gửi xe ô tô test " + shortId(), "GUI_XE", 1200000, "O_TO");
         long aptWithCars = insertApartment("T9C-" + shortId(), new BigDecimal("100.00"), "OCCUPIED");
         long aptWithoutCars = insertApartment("T9N-" + shortId(), new BigDecimal("70.00"), "OCCUPIED");
 
@@ -249,6 +316,11 @@ class FeeManagementFlowTests {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         long campaignId = json.readTree(campaignJson).get("id").asLong();
+        mvc.perform(put("/api/fee-types/" + carFeeTypeId).header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "name", "Phí gửi xe test " + shortId(), "category", "GUI_XE",
+                                "parkingVehicleType", "XE_MAY", "unitPrice", 1200000))))
+                .andExpect(status().isConflict());
 
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
                         .header("Authorization", accountant))
@@ -268,6 +340,36 @@ class FeeManagementFlowTests {
         Long noCarCount = jdbc.sql("SELECT COUNT(*) FROM payments WHERE apartment_id = ? AND campaign_id = ?")
                 .params(aptWithoutCars, campaignId).query(Long.class).single();
         assertThat(noCarCount).isZero();
+        insertVehicle(aptWithoutCars, "30D-" + shortId(), "O_TO", "ACTIVE");
+        jdbc.sql("UPDATE vehicles SET status = 'INACTIVE' WHERE apartment_id = ?")
+                .param(aptWithCars).update();
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
+                        .header("Authorization", accountant))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.generatedCount").value(1));
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT amount_due FROM payments WHERE apartment_id = ? AND campaign_id = ?")
+                .params(aptWithCars, campaignId).query(BigDecimal.class).single()).isEqualByComparingTo("2400000");
+        assertThat(jdbc.sql("SELECT amount_due FROM payments WHERE apartment_id = ? AND campaign_id = ?")
+                .params(aptWithoutCars, campaignId).query(BigDecimal.class).single()).isEqualByComparingTo("1200000");
+    }
+
+    @Test
+    void rejectsUnitPricesAndComputedDebtsOutsideDatabasePrecision() throws Exception {
+        String admin = token("admin");
+        for (String amount : new String[]{"1.001", "10000000000.00"}) {
+            mvc.perform(post("/api/fee-types").header("Authorization", admin)
+                            .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                    "name", "Đơn giá sai " + shortId(), "category", "BAT_BUOC",
+                                    "unitPrice", new BigDecimal(amount)))))
+                    .andExpect(status().isBadRequest());
+        }
+        long type = createFeeType(admin, "Đơn giá tối đa " + shortId(), "BAT_BUOC", new BigDecimal("9999999999.99"));
+        insertApartment("OVERFLOW-" + shortId(), new BigDecimal("2.00"), "OCCUPIED");
+        long campaign = createCampaign(admin, type, 2034, 2);
+        mvc.perform(post("/api/fee-campaigns/" + campaign + "/generate-payments").header("Authorization", admin))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE campaign_id = ?").param(campaign)
+                .query(Long.class).single()).isZero();
     }
 
     @Test
@@ -321,15 +423,41 @@ class FeeManagementFlowTests {
         assertThat(remaining).isZero();
     }
 
-    private long createFeeType(String bearerToken, String name, String category, long unitPrice) throws Exception {
-        String body = json.writeValueAsString(Map.of(
-                "name", name,
-                "category", category,
-                "unitPrice", unitPrice,
-                "unit", "TU_NGUYEN".equals(category) ? "Tự nguyện" : "VND"
-        ));
+    private long createCampaign(String token, long feeType, int year, Integer month) throws Exception {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("feeTypeId", feeType);
+        body.put("title", "Đợt test " + shortId());
+        body.put("billingYear", year);
+        body.put("startDate", year + "-01-01");
+        if (month != null) body.put("billingMonth", month);
+        var response = mvc.perform(post("/api/fee-campaigns").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return json.readTree(response).path("id").asLong();
+    }
+
+    private void assertCampaigns(String token, Map<String, String> filters, Long... expectedIds) throws Exception {
+        var request = get("/api/fee-campaigns").header("Authorization", token);
+        filters.forEach(request::param);
+        var response = mvc.perform(request).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(response).valueStream().map(row -> row.path("id").asLong()).toList())
+                .as("GET /api/fee-campaigns %s", filters).containsExactlyInAnyOrder(expectedIds);
+    }
+
+    private long createFeeType(String bearerToken, String name, String category, Number unitPrice) throws Exception {
+        return createFeeType(bearerToken, name, category, unitPrice, null);
+    }
+
+    private long createFeeType(String bearerToken, String name, String category, Number unitPrice, String vehicleType)
+            throws Exception {
+        var body = new LinkedHashMap<String, Object>();
+        body.put("name", name);
+        body.put("category", category);
+        body.put("unitPrice", unitPrice);
+        body.put("unit", "TU_NGUYEN".equals(category) ? "Tự nguyện" : "VND");
+        if (vehicleType != null) body.put("parkingVehicleType", vehicleType);
         String response = mvc.perform(post("/api/fee-types").header("Authorization", bearerToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(response).get("id").asLong();

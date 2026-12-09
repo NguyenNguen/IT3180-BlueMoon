@@ -129,7 +129,7 @@ class UtilityBillServiceTests {
                 .paymentDate(LocalDateTime.now())
                 .build();
 
-        when(utilityBillRepository.findWithApartmentById(15L)).thenReturn(Optional.of(paidBill));
+        when(utilityBillRepository.findForUpdateById(15L)).thenReturn(Optional.of(paidBill));
 
         UtilityBillRequest updateRequest = billRequest(1L, "NUOC", 12, 2026, new BigDecimal("200000"));
         assertThatThrownBy(() -> utilityBillService.update(15L, updateRequest))

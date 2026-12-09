@@ -4,9 +4,13 @@ import com.bluemoon.dto.fee.FeeTypeRequest;
 import com.bluemoon.dto.fee.FeeTypeResponse;
 import com.bluemoon.entity.FeeType;
 import com.bluemoon.exception.BadRequestException;
+import com.bluemoon.exception.DuplicateResourceException;
 import com.bluemoon.exception.ResourceNotFoundException;
+import com.bluemoon.repository.FeeCampaignRepository;
 import com.bluemoon.repository.FeeTypeRepository;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,10 +24,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class FeeTypeService {
 
+    private static final String CATEGORY_PARKING = "GUI_XE";
     private static final Set<String> VALID_CATEGORIES =
-            Set.of("BAT_BUOC", "TU_NGUYEN", "GUI_XE", "TIEN_ICH");
+            Set.of("BAT_BUOC", "TU_NGUYEN", CATEGORY_PARKING, "TIEN_ICH");
 
     private final FeeTypeRepository feeTypeRepository;
+    private final FeeCampaignRepository feeCampaignRepository;
 
     /**
      * Retrieves all fee types, optionally filtered by category or active status.
@@ -34,17 +40,8 @@ public class FeeTypeService {
      */
     @Transactional(readOnly = true)
     public List<FeeTypeResponse> getAll(String category, Boolean activeOnly) {
-        List<FeeType> feeTypes;
-
-        if (category != null && !category.isBlank()) {
-            feeTypes = feeTypeRepository.findByCategory(category.trim().toUpperCase());
-        } else if (Boolean.TRUE.equals(activeOnly)) {
-            feeTypes = feeTypeRepository.findByIsActiveTrue();
-        } else {
-            feeTypes = feeTypeRepository.findAll();
-        }
-
-        return feeTypes.stream()
+        String normalizedCategory = category == null || category.isBlank() ? null : validateCategory(category);
+        return feeTypeRepository.search(normalizedCategory, Boolean.TRUE.equals(activeOnly)).stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -72,6 +69,7 @@ public class FeeTypeService {
     @Transactional
     public FeeTypeResponse create(FeeTypeRequest request) {
         String normalizedCategory = validateCategory(request.getCategory());
+        String vehicleType = resolveParkingType(normalizedCategory, request.getParkingVehicleType(), null);
         String trimmedName = request.getName().trim();
 
         if (feeTypeRepository.existsByNameIgnoreCase(trimmedName)) {
@@ -81,6 +79,7 @@ public class FeeTypeService {
         FeeType feeType = FeeType.builder()
                 .name(trimmedName)
                 .category(normalizedCategory)
+                .parkingVehicleType(vehicleType)
                 .unitPrice(request.getUnitPrice())
                 .unit(request.getUnit())
                 .description(request.getDescription())
@@ -99,14 +98,24 @@ public class FeeTypeService {
      */
     @Transactional
     public FeeTypeResponse update(Long id, FeeTypeRequest request) {
-        FeeType feeType = feeTypeRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy loại phí với ID: " + id));
-
+        FeeType feeType = findForUpdate(id);
         String normalizedCategory = validateCategory(request.getCategory());
+        String currentVehicleType = feeType.getParkingVehicleType();
+        String vehicleType = resolveParkingType(normalizedCategory, request.getParkingVehicleType(), feeType);
+        String trimmedName = request.getName().trim();
+        if (!trimmedName.equalsIgnoreCase(feeType.getName())
+                && feeTypeRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, id)) {
+            throw new BadRequestException("Tên loại phí đã tồn tại: " + trimmedName);
+        }
+        boolean changesBillingRule = !normalizedCategory.equals(feeType.getCategory())
+                || (currentVehicleType != null && !Objects.equals(currentVehicleType, vehicleType));
+        if (changesBillingRule && feeCampaignRepository.existsByFeeTypeId(id)) {
+            throw new DuplicateResourceException("Không thể đổi nhóm phí hoặc loại xe khi đã có đợt thu sử dụng.");
+        }
 
-        feeType.setName(request.getName().trim());
+        feeType.setName(trimmedName);
         feeType.setCategory(normalizedCategory);
+        feeType.setParkingVehicleType(vehicleType);
         feeType.setUnitPrice(request.getUnitPrice());
         feeType.setUnit(request.getUnit());
         feeType.setDescription(request.getDescription());
@@ -125,15 +134,18 @@ public class FeeTypeService {
      */
     @Transactional
     public void deactivate(Long id) {
-        FeeType feeType = feeTypeRepository.findById(id)
+        FeeType feeType = findForUpdate(id);
+        feeType.setIsActive(false);
+    }
+
+    private FeeType findForUpdate(Long id) {
+        return feeTypeRepository.findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy loại phí với ID: " + id));
-        feeType.setIsActive(false);
-        feeTypeRepository.save(feeType);
     }
 
     private String validateCategory(String category) {
-        String normalized = category.trim().toUpperCase();
+        String normalized = category.trim().toUpperCase(Locale.ROOT);
         if (!VALID_CATEGORIES.contains(normalized)) {
             throw new BadRequestException(
                     "Nhóm phí không hợp lệ. Chỉ chấp nhận: " + VALID_CATEGORIES);
@@ -141,11 +153,28 @@ public class FeeTypeService {
         return normalized;
     }
 
+    private String resolveParkingType(String category, String requestedVehicleType, FeeType existing) {
+        if (!CATEGORY_PARKING.equals(category)) {
+            if (requestedVehicleType != null) {
+                throw new BadRequestException("Chỉ nhóm GUI_XE sử dụng parkingVehicleType.");
+            }
+            return null;
+        }
+        if (requestedVehicleType != null) {
+            return requestedVehicleType;
+        }
+        if (existing != null && CATEGORY_PARKING.equals(existing.getCategory())) {
+            return existing.getParkingVehicleType();
+        }
+        throw new BadRequestException("Loại phí gửi xe cần parkingVehicleType là XE_MAY hoặc O_TO.");
+    }
+
     private FeeTypeResponse toResponse(FeeType feeType) {
         return FeeTypeResponse.builder()
                 .id(feeType.getId())
                 .name(feeType.getName())
                 .category(feeType.getCategory())
+                .parkingVehicleType(feeType.getParkingVehicleType())
                 .unitPrice(feeType.getUnitPrice())
                 .unit(feeType.getUnit())
                 .description(feeType.getDescription())

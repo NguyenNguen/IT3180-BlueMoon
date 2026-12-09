@@ -48,7 +48,7 @@ public class DashboardStatisticResponse {
     /** Number of residents with TAM_TRU status. */
     private long temporaryResidents;
 
-    /** Number of residents with TAM_VANG status. */
+    /** Number of distinct residents with a confirmed absence effective on the dashboard date. */
     private long absentResidents;
 
     /** Number of vehicles currently ACTIVE. */

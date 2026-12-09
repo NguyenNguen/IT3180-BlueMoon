@@ -10,6 +10,7 @@ import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -121,13 +122,12 @@ public class VehicleService {
      *
      * @param id vehicle ID to update
      * @param request updated vehicle payload
+     * @param canDeactivate whether the caller may stop an active parking registration
      * @return updated {@link VehicleResponse}
      */
     @Transactional
-    public VehicleResponse update(Long id, VehicleRequest request) {
-        Vehicle vehicle = vehicleRepository.findWithApartmentById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy phương tiện với ID: " + id));
+    public VehicleResponse update(Long id, VehicleRequest request, boolean canDeactivate) {
+        Vehicle vehicle = findForUpdate(id);
 
         Apartment apartment = findApartmentOrThrow(request.getApartmentId());
         String normalizedPlate = normalizeLicensePlate(request.getLicensePlate());
@@ -136,6 +136,9 @@ public class VehicleService {
                 ? validateStatus(request.getStatus())
                 : vehicle.getStatus();
 
+        if (!canDeactivate && STATUS_ACTIVE.equalsIgnoreCase(vehicle.getStatus()) && STATUS_INACTIVE.equals(targetStatus)) {
+            throw new AccessDeniedException("Chỉ quản trị viên hoặc quản lý được ngừng gửi xe.");
+        }
         if (STATUS_ACTIVE.equals(targetStatus)
                 && !APARTMENT_OCCUPIED.equalsIgnoreCase(apartment.getStatus())) {
             throw new BadRequestException(
@@ -168,9 +171,7 @@ public class VehicleService {
      */
     @Transactional
     public VehicleResponse deactivate(Long id) {
-        Vehicle vehicle = vehicleRepository.findWithApartmentById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy phương tiện với ID: " + id));
+        Vehicle vehicle = findForUpdate(id);
 
         if (STATUS_INACTIVE.equalsIgnoreCase(vehicle.getStatus())) {
             throw new BadRequestException("Phương tiện này đã ở trạng thái hủy gửi xe.");
@@ -187,11 +188,14 @@ public class VehicleService {
      */
     @Transactional
     public void softDelete(Long id) {
-        Vehicle vehicle = vehicleRepository.findWithApartmentById(id)
+        Vehicle vehicle = findForUpdate(id);
+        vehicle.setStatus(STATUS_INACTIVE);
+    }
+
+    private Vehicle findForUpdate(Long id) {
+        return vehicleRepository.findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy phương tiện với ID: " + id));
-        vehicle.setStatus(STATUS_INACTIVE);
-        vehicleRepository.save(vehicle);
     }
 
     private Apartment findApartmentOrThrow(Long apartmentId) {

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -139,9 +140,7 @@ public class UtilityBillService {
      */
     @Transactional
     public UtilityBillResponse update(Long id, UtilityBillRequest request) {
-        UtilityBill bill = utilityBillRepository.findWithApartmentById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy hóa đơn tiện ích với ID: " + id));
+        UtilityBill bill = findForUpdate(id);
 
         if (STATUS_PAID.equalsIgnoreCase(bill.getStatus())) {
             throw new BadRequestException(
@@ -186,16 +185,14 @@ public class UtilityBillService {
      */
     @Transactional
     public UtilityBillResponse payBill(Long id) {
-        UtilityBill bill = utilityBillRepository.findForUpdateById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy hóa đơn tiện ích với ID: " + id));
+        UtilityBill bill = findForUpdate(id);
 
         if (STATUS_PAID.equalsIgnoreCase(bill.getStatus())) {
             throw new BadRequestException("Hóa đơn tiện ích này đã được thanh toán.");
         }
 
         bill.setStatus(STATUS_PAID);
-        bill.setPaymentDate(LocalDateTime.now());
+        bill.setPaymentDate(resolvePaymentDate(STATUS_PAID, null));
         return toResponse(utilityBillRepository.save(bill));
     }
 
@@ -206,9 +203,7 @@ public class UtilityBillService {
      */
     @Transactional
     public void delete(Long id) {
-        UtilityBill bill = utilityBillRepository.findWithApartmentById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy hóa đơn tiện ích với ID: " + id));
+        UtilityBill bill = findForUpdate(id);
 
         if (STATUS_PAID.equalsIgnoreCase(bill.getStatus())) {
             throw new BadRequestException(
@@ -216,6 +211,12 @@ public class UtilityBillService {
         }
 
         utilityBillRepository.delete(bill);
+    }
+
+    private UtilityBill findForUpdate(Long id) {
+        return utilityBillRepository.findForUpdateById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy hóa đơn tiện ích với ID: " + id));
     }
 
     private UtilityBill buildValidatedNewBill(UtilityBillRequest request) {
@@ -250,7 +251,7 @@ public class UtilityBillService {
 
     private LocalDateTime resolvePaymentDate(String status, LocalDateTime requestedDate) {
         if (STATUS_PAID.equalsIgnoreCase(status)) {
-            return requestedDate != null ? requestedDate : LocalDateTime.now();
+            return (requestedDate != null ? requestedDate : LocalDateTime.now()).truncatedTo(ChronoUnit.SECONDS);
         }
         return null;
     }

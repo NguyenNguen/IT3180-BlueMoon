@@ -5,9 +5,11 @@ import com.bluemoon.dto.fee.FeeCampaignResponse;
 import com.bluemoon.service.FeeCampaignService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.propertyeditors.CustomNumberEditor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +23,12 @@ import java.util.List;
 public class FeeCampaignController {
 
     private final FeeCampaignService feeCampaignService;
+
+    @InitBinder({"year", "month", "feeTypeId"})
+    void requireNumericFilterValues(WebDataBinder binder) {
+        binder.registerCustomEditor(Integer.class, new CustomNumberEditor(Integer.class, false));
+        binder.registerCustomEditor(Long.class, new CustomNumberEditor(Long.class, false));
+    }
 
     /**
      * Retrieves billing campaigns filtered by billing year, month, or fee type ID.

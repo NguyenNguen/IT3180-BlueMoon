@@ -64,7 +64,7 @@ public interface UtilityBillRepository extends JpaRepository<UtilityBill, Long> 
     );
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT u FROM UtilityBill u JOIN FETCH u.apartment WHERE u.id = :id")
+    @Query("SELECT u FROM UtilityBill u WHERE u.id = :id")
     Optional<UtilityBill> findForUpdateById(@Param("id") Long id);
 
     @Query("SELECT u FROM UtilityBill u JOIN FETCH u.apartment WHERE u.id = :id")

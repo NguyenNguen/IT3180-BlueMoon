@@ -70,13 +70,13 @@ INSERT INTO residency_logs (resident_id, change_type, start_date, end_date, reas
 -- 5. DANH MỤC CÁC LOẠI PHÍ (fee_types)
 -- Đơn giá theo đề bài: DV 2.500-16.500đ/m2, QL từ 7.000đ/m2, Xe máy 70k, Ô tô 1.200k
 -- ==========================================
-INSERT INTO fee_types (name, category, unit_price, unit, description, is_active) VALUES
-('Phí dịch vụ chung cư',     'BAT_BUOC',  6000.00,    'VND/m2/thang', 'Vệ sinh, thu gom rác, bảo dưỡng cảnh quan và an ninh chung cư', TRUE), -- id = 1
-('Phí quản lý chung cư',     'BAT_BUOC',  7000.00,    'VND/m2/thang', 'Chi phí vận hành và quản lý tòa nhà BlueMoon',                  TRUE), -- id = 2
-('Quỹ vì người nghèo',       'TU_NGUYEN', 0.00,       'Tự nguyện',    'Đóng góp tự nguyện phối hợp UBND phường hỗ trợ hộ khó khăn',    TRUE), -- id = 3
-('Quỹ vì biển đảo Việt Nam', 'TU_NGUYEN', 0.00,       'Tự nguyện',    'Đóng góp tự nguyện hướng về biển đảo quê hương',                TRUE), -- id = 4
-('Phí gửi xe máy',           'GUI_XE',    70000.00,   'VND/xe/thang', 'Phí trông giữ xe máy hàng tháng tại tầng hầm (v2.0)',           TRUE), -- id = 5
-('Phí gửi ô tô',             'GUI_XE',    1200000.00, 'VND/xe/thang', 'Phí trông giữ ô tô hàng tháng tại tầng hầm (v2.0)',             TRUE); -- id = 6
+INSERT INTO fee_types (name, category, parking_vehicle_type, unit_price, unit, description, is_active) VALUES
+('Phí dịch vụ chung cư',     'BAT_BUOC',  NULL,     6000.00,    'VND/m2/thang', 'Vệ sinh, thu gom rác, bảo dưỡng cảnh quan và an ninh chung cư', TRUE), -- id = 1
+('Phí quản lý chung cư',     'BAT_BUOC',  NULL,     7000.00,    'VND/m2/thang', 'Chi phí vận hành và quản lý tòa nhà BlueMoon',                  TRUE), -- id = 2
+('Quỹ vì người nghèo',       'TU_NGUYEN', NULL,     0.00,       'Tự nguyện',    'Đóng góp tự nguyện phối hợp UBND phường hỗ trợ hộ khó khăn',    TRUE), -- id = 3
+('Quỹ vì biển đảo Việt Nam', 'TU_NGUYEN', NULL,     0.00,       'Tự nguyện',    'Đóng góp tự nguyện hướng về biển đảo quê hương',                TRUE), -- id = 4
+('Phí gửi xe máy',           'GUI_XE',    'XE_MAY', 70000.00,   'VND/xe/thang', 'Phí trông giữ xe máy hàng tháng tại tầng hầm (v2.0)',           TRUE), -- id = 5
+('Phí gửi ô tô',             'GUI_XE',    'O_TO',   1200000.00, 'VND/xe/thang', 'Phí trông giữ ô tô hàng tháng tại tầng hầm (v2.0)',             TRUE); -- id = 6
 
 -- ==========================================
 -- 6. CÁC ĐỢT THU PHÍ (fee_campaigns)
