@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -33,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
+@EnabledIfEnvironmentVariable(named = "BE1_RESIDENCE_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class ApartmentResidentTests {
 
     @Autowired private ApartmentService apartments;
@@ -44,7 +46,7 @@ class ApartmentResidentTests {
     @BeforeEach
     void addIntegrationExample() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo("bluemoon_db");
+                .isEqualTo(System.getenv("BE1_RESIDENCE_TEST_DB"));
         jdbc.sql("""
                 INSERT INTO apartments (id, apartment_code, floor, area_m2, status)
                 VALUES (42, '1002', 10, 70.50, 'VACANT')
@@ -66,17 +68,22 @@ class ApartmentResidentTests {
         assertThat(beyondMatch.items()).isEmpty();
         assertThat(beyondMatch.totalElements()).isEqualTo(1);
         assertThat(apartments.listApartments("100", PageRequest.of(0, 20)).totalElements()).isZero();
-        assertThat(apartments.listApartments("P1002", PageRequest.of(0, 20)).items())
-                .extracting(ApartmentResponse::id).containsExactly(2L);
+        var similarCode = apartments.createApartment(new ApartmentCreateRequest("P-1002", 10, BigDecimal.TEN));
+        assertThat(apartments.listApartments("P-1002", PageRequest.of(0, 20)).items())
+                .extracting(ApartmentResponse::id).containsExactly(similarCode.id());
     }
 
     @Test
     void listsApartmentsInStableOrderAndValidatesQuery() {
+        apartments.createApartment(new ApartmentCreateRequest("PAGE-A", 10, BigDecimal.TEN));
+        apartments.createApartment(new ApartmentCreateRequest("PAGE-B", 10, BigDecimal.TEN));
+        apartments.createApartment(new ApartmentCreateRequest("PAGE-C", 10, BigDecimal.TEN));
+        var orderedIds = jdbc.sql("SELECT id FROM apartments ORDER BY id").query(Long.class).list();
         var first = apartments.listApartments(null, PageRequest.of(0, 2, Sort.by("id").descending()));
         var second = apartments.listApartments(null, PageRequest.of(1, 2));
-        assertThat(first.items()).extracting(ApartmentResponse::id).containsExactly(1L, 2L);
-        assertThat(second.items()).extracting(ApartmentResponse::id).containsExactly(3L, 4L);
-        assertThat(first.totalElements()).isEqualTo(second.totalElements()).isEqualTo(7);
+        assertThat(first.items()).extracting(ApartmentResponse::id).containsExactlyElementsOf(orderedIds.subList(0, 2));
+        assertThat(second.items()).extracting(ApartmentResponse::id).containsExactlyElementsOf(orderedIds.subList(2, 4));
+        assertThat(first.totalElements()).isEqualTo(second.totalElements()).isEqualTo(orderedIds.size());
         assertThatThrownBy(() -> apartments.listApartments(null, PageRequest.of(0, 101)))
                 .isInstanceOf(BadRequestException.class);
         assertThatThrownBy(() -> apartments.listApartments(" ", PageRequest.of(0, 20)))
@@ -157,8 +164,9 @@ class ApartmentResidentTests {
         var page = residents.listResidents(42L, PageRequest.of(1, 1, Sort.by("id").descending()));
         assertThat(page.items()).extracting(ResidentResponse::id).containsExactly(second.id());
         assertThat(page.totalElements()).isEqualTo(3);
-        assertThat(residents.listResidents(3L, Pageable.unpaged()).items())
-                .extracting(ResidentResponse::id).containsExactly(5L);
+        var otherApartment = apartments.createApartment(new ApartmentCreateRequest("OTHER-UNIT", 11, BigDecimal.TEN));
+        var otherResident = createResident(otherApartment.id(), "Resident D", null, null, null, null);
+        assertThat(residents.listResidents(otherApartment.id(), Pageable.unpaged()).items()).containsExactly(otherResident);
     }
 
     @Test
@@ -190,7 +198,9 @@ class ApartmentResidentTests {
 
     @Test
     void databaseRejectsDuplicateCccd() {
-        assertThatThrownBy(() -> createResident(42L, "Duplicate CCCD", null, "001085001001", null, null))
+        String cccd = "980000000142";
+        createResident(42L, "Existing CCCD", null, cccd, null, null);
+        assertThatThrownBy(() -> createResident(42L, "Duplicate CCCD", null, cccd, null, null))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

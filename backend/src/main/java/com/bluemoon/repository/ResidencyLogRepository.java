@@ -53,11 +53,15 @@ public interface ResidencyLogRepository extends JpaRepository<ResidencyLog, Long
               ) or exists (
                   select log.id from ResidencyLog log
                   where log.resident = m.resident and log.changeType = 'TAM_VANG'
-                    and log.apartment is null and log.startDate <= :date
+                    and (log.apartment is null or log.apartment.id = :apartmentId)
+                    and log.startDate <= :date
                     and (m.endDate is null or log.startDate < m.endDate)
-                    and not exists (
-                        select a.id from ResidencyAbsence a join a.returnEvent returned
-                        where a.departure = log and returned.startDate <= :date
+                    and (not exists (select a.id from ResidencyAbsence a where a.departure = log)
+                      or (log.apartment is null and not exists (
+                        select a.id from ResidencyAbsence a
+                        left join a.returnEvent returned left join a.terminationEvent terminated
+                        where a.departure = log and (returned.startDate <= :date or terminated.startDate <= :date)
+                      ))
                     )
               ))
             """)

@@ -51,8 +51,15 @@ INSERT INTO residents (apartment_id, full_name, date_of_birth, gender, cccd, pho
 (6, 'Bùi Ngọc Lan',      '1982-06-27', 'NU',  '001182000602', '0912000602', 'Vợ',     'THUONG_TRU',   '2023-10-01', NULL);         -- id = 12
 
 -- ==========================================
--- 4. LỊCH SỬ BIẾN ĐỔI NHÂN KHẨU (residency_logs)
+-- 4. GIAI ĐOẠN THUỘC CĂN VÀ LỊCH SỬ BIẾN ĐỘNG
 -- ==========================================
+-- Các hồ sơ mẫu ở trên đã ghi rõ căn, ngày bắt đầu và ngày kết thúc nếu đã chuyển đi.
+INSERT INTO residency_memberships (resident_id, apartment_id, start_date, end_date)
+SELECT id, apartment_id, move_in_date, move_out_date
+FROM residents
+WHERE id BETWEEN 1 AND 12;
+
+-- Log tạm vắng mẫu giữ nguyên ngày cũ. Chưa có bằng chứng về ngày về thực tế.
 INSERT INTO residency_logs (resident_id, change_type, start_date, end_date, reason) VALUES
 (2,  'CHUYEN_DEN', '2023-06-15', NULL,         'Nhận bàn giao căn hộ P601 và đăng ký thường trú'),
 (7,  'TAM_VANG',   '2026-09-05', '2027-06-30', 'Đi học đại học nội trú xa nhà'),
