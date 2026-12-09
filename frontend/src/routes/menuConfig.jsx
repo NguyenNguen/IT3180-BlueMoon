@@ -23,5 +23,5 @@ export const MENU_ITEMS = [
     { path: '/payments', label: 'Thu phí', icon: <DollarOutlined />, roles: ['ADMIN', 'ACCOUNTANT'] },
     { path: '/vehicles', label: 'Gửi xe', icon: <CarOutlined /> },
     { path: '/utility-bills', label: 'Điện, nước, internet', icon: <ThunderboltOutlined />, roles: ['ADMIN', 'ACCOUNTANT'] },
-    { path: '/users', label: 'Tài khoản', icon: <UserOutlined />, roles: ['ADMIN'] },
+    { path: '/users', label: 'Tài khoản', icon: <UserOutlined /> },
 ];
