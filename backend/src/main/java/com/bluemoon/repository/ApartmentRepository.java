@@ -56,4 +56,6 @@ public interface ApartmentRepository extends JpaRepository<Apartment, Long> {
      * @return a list of apartments with the given status
      */
     List<Apartment> findByStatus(String status);
+
+    long countByStatus(String status);
 }
