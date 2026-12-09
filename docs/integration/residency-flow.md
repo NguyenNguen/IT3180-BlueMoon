@@ -1,6 +1,6 @@
 # BE1 luồng 2 | Hợp đồng tích hợp
 
-Các quy tắc tạm vắng tiếp tục theo D3. Quyền tạo/sửa căn và hồ sơ, quyền đọc CCCD, tiếp nhận, chuyển căn, chuyển đi và khai tử là phương án do BE1 chọn để trình leader review trong PR #11. [D3](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/4) · [PR #11](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/11)
+Quy tắc tạm vắng và quay về theo D3. Quyền tạo/sửa căn và hồ sơ, quyền đọc CCCD, tiếp nhận, chuyển căn, chuyển đi và khai tử theo phương án BE1 đã merge vào `develop` qua PR #11. PR ghi nhận nguồn quyết định là phương án BE1. D4 về căn đủ điều kiện thu theo kỳ vẫn chờ nhóm thu phí chốt. [D3](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/4) · [PR #11](https://github.com/NguyenNguen/IT3180-BlueMoon/pull/11)
 
 ## API theo màn hình
 
@@ -19,6 +19,8 @@ Gửi `Authorization: Bearer <token>` từ `POST /api/auth/login`. Thiếu JWT h
 | MANAGER | Sửa hồ sơ nghiệp vụ · `PATCH /api/residents/{id}/details` | Chọn các trường `fullName`, `dateOfBirth`, `cccd`, `gender`, `phone`, `relationshipToOwner` | `200` hồ sơ cơ bản. `400` dữ liệu/trường sai, `404` thiếu hồ sơ, `409` CCCD trùng. |
 | MANAGER | Ghi biến động · `POST /api/residents/{id}/residency-events` | `changeType`, `startDate`, tùy chọn `reason`, `expectedReturnDate` hoặc `apartmentId` theo loại | `201` sự kiện. `400` ngày/loại/tham số sai, `404` thiếu căn hoặc hồ sơ, `409` biến động trùng, sai thứ tự, xung đột trạng thái hoặc dữ liệu cũ cần đối soát. |
 | MANAGER | Xem lịch sử cư dân/căn · `GET /api/residents/{id}/residency-events`, `GET /api/apartments/{id}/residency-events` | `page`, `size` tùy chọn | `200` trang sự kiện. `400` tham số sai, `404` thiếu hồ sơ/căn. |
+
+`HEAD /api/apartments` áp dụng cùng quyền và bộ lọc như GET, với body rỗng. Xem [khởi tạo tài khoản và JWT](account-flow.md) để chạy nghiệp vụ trên DB mới.
 
 Trang giữ định dạng `{ "items": [], "page": 0, "size": 20, "totalElements": 0 }`. `page` bắt đầu từ 0, `size` từ 1 đến 100, mặc định 20. Căn và hồ sơ xếp theo ID tăng dần. Lịch sử xếp theo `createdAt` rồi ID giảm dần. Bộ lọc `apartmentCode` so khớp toàn mã theo collation MySQL và trả trang rỗng nếu không khớp.
 
@@ -66,28 +68,42 @@ Sự kiện trả `id`, `residentId`, `changeType`, `startDate`, `endDate`, `rea
 
 ## Migration và dữ liệu cũ
 
-DB mới chạy `database/schema.sql`, `database/migrations/001_residency_absences.sql`, rồi `database/migrations/002_residency_memberships.sql`. DB đã có 001 chạy tiếp 002 một lần trên DB đích trước khi triển khai backend. Phối hợp leader về sao lưu và thời điểm chạy trên DB dùng chung.
+### Cài mới
 
-002 giữ nguyên các cột nghiệp vụ cũ và sao chép các khoảng có căn cùng ngày bắt đầu/kết thúc nhất quán từ hồ sơ sang `residency_memberships`. Với hồ sơ đang cư trú, ngày kết thúc bỏ trống. Log cũ giữ nguyên ngày, lý do và `endDate`. Những log không có căn hoặc cán bộ xác minh được trả `null` ở chi tiết lịch sử cư dân. Lịch sử theo căn chỉ hiện sự kiện có căn nguồn hoặc căn đích đã ghi nhận. `legacyAbsence=true` đánh dấu log tạm vắng cũ chưa được liên kết với một đợt vắng có xác minh.
+Chạy [`database/schema.sql`](../../database/schema.sql). Schema đã gồm toàn bộ DDL của 001 và 002. Để bootstrap, dùng DB trống theo [luồng 1](account-flow.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới). Để dùng dữ liệu mẫu, chạy thêm [`database/seed_data.sql`](../../database/seed_data.sql), file này nạp luôn các giai đoạn thuộc căn đã xác minh từ hồ sơ mẫu.
 
-Khi dữ liệu cũ thiếu ngày thuộc căn hoặc nguồn căn của tạm vắng làm kết quả hiện diện không xác định được, BE3 nhận xung đột và cần đối soát trước. Đối chiếu `residents`, `residency_logs`, `residency_absences` và hồ sơ quản lý để xác minh căn tại thời điểm biến động, ngày đi/về thực tế và thông tin người ghi nhận nếu có. Sau khi có căn cứ, bổ sung khoảng hoặc liên kết đã xác minh trong đợt chỉnh dữ liệu có kiểm soát. `end_date` của log cũ tự nó chưa xác nhận ngày về thực tế.
+### Nâng cấp DB hiện hữu
+
+Chuẩn bị và kiểm tra trên bản sao DB, sao lưu DB đích và tạm dừng ghi của ứng dụng trong cửa sổ nâng cấp. Chọn đúng DB khi mở MySQL CLI hoặc Workbench. Chạy [`residency_upgrade_state.sql`](../../database/migrations/residency_upgrade_state.sql) trước khi chạy DDL và sau từng bước.
+
+| Trạng thái | Mốc schema trong repo | Thao tác theo thứ tự |
+| --- | --- | --- |
+| `BEFORE_001` | DDL gốc ở [mốc #11](https://github.com/NguyenNguen/IT3180-BlueMoon/blob/79801d1/database/schema.sql). Các thay đổi cư trú lúc đó nằm trong migration riêng | Chạy [001](../../database/migrations/001_residency_absences.sql), kiểm tra `AFTER_001`, rồi theo hàng tiếp theo. |
+| `AFTER_001` | Đã có `QUAY_VE`, index lịch sử và bảng `residency_absences` ba cột | Chạy [002](../../database/migrations/002_residency_memberships.sql), kiểm tra `SCHEMA_COMPLETE`. 002 hiện chỉ chứa DDL. |
+| `SCHEMA_COMPLETE` | Schema từ [`bed5798`](https://github.com/NguyenNguen/IT3180-BlueMoon/commit/bed5798) hoặc DB đã chạy 002 lịch sử | Chạy [003](../../database/migrations/003_residency_membership_backfill.sql) để bổ sung giai đoạn thuộc căn còn thiếu. 001/002 đã hoàn tất theo cấu trúc. |
+| `UNSUPPORTED_OR_INCOMPLETE` | Schema khác hoặc có dấu hiệu DDL dở dang | Dừng và đối chiếu các cột, index, khóa ngoại so với mốc repo trên bản sao. DDL MySQL commit theo từng câu lệnh, nên kiểm tra lại trạng thái sau lỗi trước khi chọn bước tiếp theo. |
+
+003 giữ các giai đoạn đã có và chỉ thêm một giai đoạn cho hồ sơ chưa có lịch sử thuộc căn. Căn, ngày bắt đầu, trạng thái, ngày kết thúc nếu có và lịch sử biến động phải nhất quán. Giai đoạn mở giữ ngày kết thúc `NULL`. Khóa duy nhất trong MySQL giới hạn một giai đoạn mở trên mỗi cư dân. 003 báo `memberships_inserted`. Chạy lại trên cùng dữ liệu hợp lệ cho kết quả 0. Trước khi bật lại ứng dụng, chạy [`residency_reconciliation.sql`](../../database/migrations/residency_reconciliation.sql) để liệt kê ID hồ sơ thiếu căn cứ và ID log thiếu căn nguồn, cán bộ hoặc liên kết tạm vắng.
+
+Giữ nguyên ngày, lý do và `endDate` trong log cũ. Lịch sử cư dân trả `null` cho căn hoặc cán bộ chưa xác minh. Lịch sử theo căn hiển thị log có căn nguồn hoặc đích đã ghi nhận. `legacyAbsence=true` đánh dấu log tạm vắng chưa có liên kết xác minh. Ngày dự kiến và `end_date` cũ chỉ là dữ liệu tham khảo để đối soát. Ngày về thực tế lấy từ sự kiện quay về được liên kết. Nếu còn thiếu dữ liệu để tính hiện diện, BE3 nhận `409`. Đối chiếu với hồ sơ quản lý trước khi bổ sung căn, khoảng cư trú hoặc liên kết còn thiếu.
 
 ## Chạy kiểm thử
 
-Dùng MySQL 8.4 riêng trên loopback và JDK biên dịch được release 21. Tạo hai DB test có tên `bluemoonbe1test` + 12 ký tự hex thường, và cùng tên thêm hậu tố `fresh`. Nạp schema vào cả hai, nạp `seed_data.sql` vào DB thứ nhất, rồi chạy 001 và 002 vào cả hai. Khi nạp tệp, thay tên `bluemoon_db` ở `CREATE DATABASE` và `USE` bằng tên DB test tương ứng. DB fresh giữ trống để kiểm tra bootstrap. Dùng cổng của tiến trình MySQL test biệt lập.
+Dùng MySQL 8.4 riêng trên loopback và JDK biên dịch được `release 21`. Tạo tên gốc `bluemoonbe1test` + 12 ký tự hex thường. Khi nạp bản sao các file SQL, thay định danh `bluemoon_db` ở `CREATE DATABASE` và `USE` bằng tên test. Cấp `JWT_SECRET` và `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` riêng cho test. Dùng các biến dưới đây để kích hoạt từng lớp.
 
-Đặt `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` theo DB fixture. Đặt `BE1_ACCOUNT_TEST_DB`, `BE1_RESIDENCE_TEST_DB`, `BE1_EVENT_TEST_DB` cùng tên DB fixture. Đặt `BE1_FRESH_TEST_DB`, `BE1_FRESH_TEST_URL` theo DB fresh. Tài khoản fixture cần SELECT và quyền ghi/xóa dữ liệu thử trên `users`, `apartments`, `residents`, `residency_logs`, `residency_absences`, `residency_memberships`. Cấp `TRIGGER` trên bảng membership trong DB test để mô phỏng lỗi lúc chèn đợt ở căn đích. Tài khoản fresh cần SELECT và INSERT vào `users`.
+| DB test | Chuẩn bị trước khi chạy | Biến và lớp kiểm thử |
+| --- | --- | --- |
+| Tên gốc | Nạp schema và seed hiện hành. Cấp SELECT, INSERT, UPDATE, DELETE. Cấp `TRIGGER` trên membership để mô phỏng lỗi khi chuyển căn | `SPRING_DATASOURCE_URL` trỏ DB này. `BE1_ACCOUNT_TEST_DB` và `BE1_RESIDENCE_TEST_DB` bằng tên DB. Chạy `AccountAccessTests`, `AccountFlowTests`, `ApartmentResidentTests`, `ResidencyEventTests`, `ResidencyHttpTests`, `ResidencyLifecycleHttpTests`. |
+| Tên gốc + `fresh` | Chỉ nạp schema hiện hành. Cấp SELECT, INSERT, UPDATE | `BE1_FRESH_TEST_DB` và `BE1_FRESH_TEST_URL`. `FreshDatabaseIntegrationTests` bootstrap ADMIN, sau đó đăng ký, duyệt, tạo căn, tiếp nhận và chuyển căn bằng HTTP. |
+| Tên gốc + `seed` | Nạp schema và seed hiện hành. Cấp SELECT, INSERT, UPDATE | `BE1_SEEDED_TEST_DB` và `BE1_SEEDED_TEST_URL`. `SeededResidencyHttpTests` chạy ngay trên DB vừa nạp seed và lấy giai đoạn thuộc căn từ seed. |
+| Tên gốc + `upgrade` | Nạp schema và seed lịch sử ở `79801d1` bằng hai lệnh `git show 79801d1:database/schema.sql` và `git show 79801d1:database/seed_data.sql`. Cấp quyền DDL và DML trong DB test này | `BE1_UPGRADE_TEST_DB` và `BE1_UPGRADE_TEST_URL`. `ResidencyUpgradeTests` bắt đầu ở `BEFORE_001`, kiểm tra `AFTER_001`, rồi chạy 002/003 và chạy lại 003. |
 
-Để chạy cả luồng 3 và 4, đặt thêm `BLUEMOON_FLOW_TEST_DB` bằng tên DB fixture. Tài khoản DB test cần quyền INSERT/UPDATE/DELETE trên `fee_types`, `fee_campaigns`, `payments` và `vehicles` để tạo, kiểm tra và dọn fixture.
+Ba DB có hậu tố dùng chung tên người dùng và mật khẩu từ `SPRING_DATASOURCE_USERNAME` và `SPRING_DATASOURCE_PASSWORD`. Dựng lại các DB từ đúng mốc trước mỗi lần nghiệm thu. Đặt `BLUEMOON_FLOW_TEST_DB` bằng tên gốc để bật `FeeManagementFlowTests`, `Flows234HttpTests`, `PaymentFlowTests`, `VehicleFlowTests`, `UtilityBillFlowTests`, `UtilityBillConcurrencyHttpTests` và `StatisticFlowTests`.
 
-Chạy từ thư mục `backend`.
+Chạy toàn bộ suite từ thư mục `backend`. Đối chiếu `tests`, `failures`, `errors` và `skipped` của từng lớp trong `target/surefire-reports/TEST-*.xml` để xác minh các nhóm có biến kích hoạt đã chạy. [Lệnh dựng MySQL biệt lập và chạy tự động](../../README.md#5-hợp-đồng-và-kiểm-thử-backend)
 
 ~~~powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=ResidencyLifecycleHttpTests,ResidencyHttpTests,ResidencyEventTests,ApartmentResidentTests' test
-.\mvnw.cmd --batch-mode --no-transfer-progress '-Dtest=Flows234HttpTests,FeeManagementFlowTests,PaymentFlowTests' test
 .\mvnw.cmd --batch-mode --no-transfer-progress clean test
 ~~~
 
-`ResidencyLifecycleHttpTests` đăng ký và duyệt tài khoản, lấy JWT qua đăng nhập thật, tạo căn và hồ sơ từ HTTP, kiểm tra vai trò, khóa tài khoản, biến động, hiện diện, đồng thời và rollback. FE do thành viên phụ trách giao diện tích hợp từ các route trên.
-
-`Flows234HttpTests` dùng JWT theo từng vai trò để kiểm tra từ căn hộ và cư trú đến sinh công nợ, ghi thanh toán và đọc số liệu. Bộ test xác nhận công nợ vẫn gắn với căn đã lập khi cư dân chuyển căn, khoản nộp vượt số dư bị từ chối và các khoản đóng góp gửi đồng thời được lưu đủ.
+`Flows234HttpTests` dùng cùng DB fixture với `BLUEMOON_FLOW_TEST_DB`. Lớp này kiểm tra công nợ giữ căn gốc sau khi chuyển căn, chặn nộp vượt số dư và bảo toàn đóng góp đồng thời.

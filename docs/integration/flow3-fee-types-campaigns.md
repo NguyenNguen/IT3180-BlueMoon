@@ -36,16 +36,17 @@ Tài liệu này mô tả chi tiết kiến trúc, danh sách API, ràng buộc 
 * **Đầu vào (`FeeTypeRequest`):**
   * `name`: Bắt buộc (`@NotBlank`), tối đa 150 ký tự.
   * `category`: Bắt buộc (`@NotBlank`) — nhóm phí (`BAT_BUOC`, `TU_NGUYEN`, `GUI_XE`, `TIEN_ICH`).
-  * `unitPrice`: Bắt buộc (`@NotNull`), không được âm (`>= 0.0`).
+  * `parkingVehicleType`: `XE_MAY` hoặc `O_TO` khi tạo loại thuộc nhóm `GUI_XE`. Khi sửa một loại phí gửi xe đã có, bỏ trường này để giữ phân loại hiện tại.
+  * `unitPrice`: Bắt buộc, từ 0 đến 9.999.999.999,99, tối đa hai chữ số thập phân theo `DECIMAL(12,2)`.
   * `unit`: Tối đa 50 ký tự (VD: `VND/m2/thang`, `VND/xe/thang`, `Tự nguyện`).
   * `description`, `isActive`: Tùy chọn.
-* **Đầu ra (`FeeTypeResponse`):** Trả về đầy đủ `id`, `name`, `category`, `unitPrice`, `unit`, `description`, `isActive`.
+* **Đầu ra (`FeeTypeResponse`):** Trả về `id`, `name`, `category`, `parkingVehicleType`, `unitPrice`, `unit`, `description`, `isActive`. `GUI_XE` với `parkingVehicleType=null` là loại phí cũ cần xác minh.
 
 ### Luồng xử lý chi tiết trong `FeeTypeService`
-1. **`getAll(category, activeOnly)` & `getById(id)`:** Truy vấn bảng `fee_types`. Tham số `activeOnly=true` thường được Frontend dùng để lấy các loại phí đang hoạt động hiển thị trong dropdown khi mở đợt thu mới.
-2. **`create(request)`:** Chuyển đổi `FeeTypeRequest` thành Entity, kiểm tra tính hợp lệ của `category`, lưu vào bảng `fee_types` và trả về `FeeTypeResponse` (HTTP `201 Created`).
-3. **`update(id, request)`:** Tìm loại phí theo `id`, cập nhật tên, nhóm phí, đơn giá mới, đơn vị tính, mô tả rồi lưu lại `fee_types`.
-4. **`deactivate(id)` (Xóa mềm):** **Không xóa cứng** bản ghi khỏi bảng `fee_types` mà chỉ cập nhật `is_active = false`. Việc này đảm bảo các đợt thu cũ trong lịch sử không bị mất liên kết khóa ngoại (`fee_type_id`). Controller trả về HTTP `204 No Content`.
+1. **`getAll(category, activeOnly)` & `getById(id)`.** Hai bộ lọc kết hợp bằng AND. `category` nhận mã nhóm, bỏ khoảng trắng đầu/cuối và chuẩn hóa hoa/thường. Mã sai trả `400`. `activeOnly=true` chỉ lấy loại phí hoạt động. Khi bỏ qua hoặc truyền `false`, API lấy cả loại phí đang và đã ngừng hoạt động theo các điều kiện còn lại.
+2. **`create(request)`.** Kiểm tra nhóm phí và tên. Tên trùng sau khi chuẩn hóa khoảng trắng, so sánh không phân biệt hoa/thường, trả `400`. Tạo thành công trả `201`.
+3. **`update(id, request)`.** Cập nhật tên, đơn giá, đơn vị, mô tả và trạng thái, kiểm tra tên trùng với loại phí khác khi đổi tên. Tên hiển thị sửa độc lập với loại xe. Khi đã có đợt liên kết, đổi nhóm phí hoặc đổi `parkingVehicleType` đã xác nhận trả `409`. Quản trị viên có thể điền phân loại cho đợt cũ chưa xác minh. Đơn giá mới áp dụng cho các đợt tạo sau.
+4. **`deactivate(id)`.** Đặt `is_active = false` và trả `204`. Loại phí ngừng hoạt động vẫn liên kết với các đợt cũ. Tạo đợt mới từ loại phí này trả `400`.
 
 ---
 
@@ -64,6 +65,16 @@ Sau khi có loại phí, Ban quản trị tạo các đợt thu cụ thể theo 
 | `DELETE` | `/api/fee-campaigns/{id}` | `deleteCampaign(id)` | `feeCampaignService.delete(id)` | `ADMIN`, `MANAGER` |
 | `POST` | `/api/fee-campaigns/{id}/generate-payments` | `generatePayments(id)` | `feeCampaignService.generatePaymentsForCampaign(id)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
 
+### Bộ lọc `GET /api/fee-campaigns`
+
+| Tham số tùy chọn | Giá trị | Kết quả khi dùng riêng |
+| --- | --- | --- |
+| `year` | Số nguyên từ 2020 | Các đợt trong năm, gồm đợt có `billingMonth = null`. |
+| `month` | Số nguyên 1–12 | Các đợt đúng tháng ở mọi năm. |
+| `feeTypeId` | ID loại phí, số nguyên dương | Các đợt dùng loại phí đã chọn. |
+
+Mỗi điều kiện đã truyền phải khớp. Ví dụ `?year=2034&month=2&feeTypeId=7` chỉ trả các đợt của loại phí 7 trong tháng 2/2034. Lọc theo tháng chỉ khớp đợt có tháng tương ứng. Giá trị rỗng, sai kiểu hoặc ngoài phạm vi của ba tham số trên trả `400`. ID dương hợp lệ nhưng không có đợt khớp trả `200` với `[]`. Các query parameter khác được bỏ qua. Bỏ cả ba bộ lọc trả toàn bộ đợt thu.
+
 ### Ràng buộc dữ liệu (`FeeCampaignRequest` & `FeeCampaignResponse`)
 * **Đầu vào (`FeeCampaignRequest`):**
   * `feeTypeId`: Bắt buộc (`@NotNull`).
@@ -71,8 +82,8 @@ Sau khi có loại phí, Ban quản trị tạo các đợt thu cụ thể theo 
   * `billingMonth`: Giá trị từ `1` đến `12` (có thể `null` với quỹ tự nguyện thu theo năm/đợt).
   * `billingYear`: Bắt buộc (`@NotNull`), tối thiểu `2020`.
   * `startDate`: Bắt buộc (`@NotNull`).
-  * `dueDate`: Hạn nộp (tùy chọn).
-* **Đầu ra (`FeeCampaignResponse`):** Chứa `id`, `feeTypeId`, `feeTypeName`, `feeCategory`, `title`, `unitPrice`, `billingMonth`, `billingYear`, `startDate`, `dueDate`, `createdById`, `createdByName`, `createdAt`.
+  * `dueDate`: Hạn nộp tùy chọn, từ ngày bắt đầu trở đi.
+* **Đầu ra (`FeeCampaignResponse`):** Chứa `id`, `feeTypeId`, `feeTypeName`, `feeCategory`, `parkingVehicleType`, `title`, `unitPrice`, `billingMonth`, `billingYear`, `startDate`, `dueDate`, `createdById`, `createdByName`, `createdAt`.
 
 ### Luồng xử lý chi tiết trong `FeeCampaignService`
 1. **`create(request)` — Tạo đợt thu & Chốt đơn giá:**
@@ -82,15 +93,16 @@ Sau khi có loại phí, Ban quản trị tạo các đợt thu cụ thể theo 
    * Lưu vào bảng `fee_campaigns` và trả về `FeeCampaignResponse` (HTTP `201 Created`).
 2. **`generatePaymentsForCampaign(id)` — Sinh công nợ tự động (Cầu nối sang Flow 4):**
    * Đọc thông tin đợt thu theo `id` từ `fee_campaigns` (kèm nhóm phí và `unitPrice` đã chốt).
-   * Truy vấn toàn bộ các căn hộ đang có người ở (`status = OCCUPIED`) từ bảng `apartments`.
-   * Tính toán số tiền phải đóng (`amount_due`) cho từng căn hộ:
-     * Phí dịch vụ / Phí quản lý: `area_m2` $\times$ `unitPrice`.
-     * Phí gửi xe: Dựa theo số lượng phương tiện đang hoạt động của căn hộ trong bảng `vehicles`.
-     * Quỹ tự nguyện: `amount_due = 0`.
-   * Lưu các bản ghi công nợ mới vào bảng `payments` với trạng thái ban đầu `CHUA_NOP` (`amount_paid = 0`), đảm bảo không trùng lặp nhờ khóa duy nhất `(apartment_id, campaign_id)`.
+   * Với các đợt có sinh nợ, dùng căn `OCCUPIED` tại thời điểm chạy. Trạng thái căn do luồng căn hộ quản lý.
+   * `BAT_BUOC` tính `area_m2` $\times$ đơn giá đã chốt. `GUI_XE` nhân đơn giá đã chốt với số xe `ACTIVE` có `vehicleType` bằng đúng `parkingVehicleType` của loại phí. Chỉ tạo công nợ khi có ít nhất một xe phù hợp. Tạo đợt hoặc sinh nợ cho loại phí gửi xe chưa phân loại trả `409`. Đợt thuộc loại `TIEN_ICH` hiện dùng đơn giá cố định theo căn. [Nâng cấp phân loại xe và mốc tính phí](flow5-vehicles-utilities.md#từ-đăng-ký-xe-đến-công-nợ-gửi-xe)
+   * Đợt `TU_NGUYEN` trả `400` khi gọi sinh nợ. Lần đóng góp đầu tạo bản ghi theo [luồng 4](flow4-payments-statistics.md).
+   * Làm tròn `amountDue` đến hai chữ số thập phân theo `HALF_UP`. Một khoản vượt giới hạn `DECIMAL(12,2)` làm cả yêu cầu trả `400` và không ghi lô. Bản ghi mới có trạng thái `CHUA_NOP` và `amountPaid = 0`.
+   * API trả `campaignId`, `campaignTitle`, `generatedCount`, `skippedCount`, `message`. `generatedCount` đếm dòng mới. `skippedCount` đếm căn `OCCUPIED` đã có bản ghi trong đợt, kể cả sau khi đã thu tiền. Căn không đủ xe để tạo dòng mới nằm ngoài hai số đếm. Các yêu cầu sinh nợ cùng đợt được xử lý tuần tự, giữ nguyên số tiền và trạng thái của dòng đã lập. Có thể sinh thêm cho căn mới đủ điều kiện ở lần chạy sau.
 3. **`getAll(year, month, feeTypeId)` & `getById(id)`:** Lọc danh sách hoặc xem chi tiết đợt thu.
-4. **`update(id, request)`:** Cập nhật metadata (tiêu đề, kỳ thu, ngày bắt đầu, hạn nộp) của đợt thu.
-5. **`delete(id)`:** Kiểm tra bảng `payments` trước khi xóa. **Chỉ cho phép xóa nếu đợt thu chưa phát sinh bất kỳ bản ghi công nợ hoặc giao dịch thanh toán nào**, sau đó trả HTTP `204 No Content`.
+4. **`update(id, request)`.** Cập nhật tiêu đề, kỳ thu, ngày bắt đầu và hạn nộp. `feeTypeId` trong payload phải trùng với loại phí đã lưu, thử đổi trả `400`. Đơn giá đã chốt được giữ qua các lần cập nhật.
+5. **`delete(id)`.** Chỉ xóa đợt chưa có dòng `payments`, trả `204`. Đợt đã có dòng công nợ hoặc số tiền đã thu trả `400`.
+
+D4 vẫn cần chốt mốc xác định căn, số xe theo kỳ và cách biểu diễn khoản phải thu bằng 0. Các quy tắc trên mô tả cách API hiện tính và sinh nợ.
 
 ---
 
@@ -124,9 +136,9 @@ sequenceDiagram
 
     BQT->>FCC: POST /api/fee-campaigns/{id}/generate-payments
     FCC->>FCS: generatePaymentsForCampaign(id)
-    FCS->>DB: SELECT apartments WHERE status = 'OCCUPIED'
+    FCS->>DB: Khóa đợt thu, đọc căn OCCUPIED và các dòng đã lập
     FCS->>DB: INSERT INTO payments (amount_due, status = 'CHUA_NOP')
     DB-->>FCS: Kết quả sinh công nợ
-    FCS-->>FCC: Summary / List
+    FCS-->>FCC: generatedCount và skippedCount
     FCC-->>BQT: 200 OK
 ~~~
