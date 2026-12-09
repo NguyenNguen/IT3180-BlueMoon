@@ -3,6 +3,7 @@ package com.bluemoon.account;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-// @EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
+@EnabledIfEnvironmentVariable(named = "BE1_ACCOUNT_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class AccountFlowTests {
 
     private static final String ME = "/api/auth/me";
@@ -48,7 +49,7 @@ class AccountFlowTests {
     @BeforeAll
     void setSampleCredentials() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo("bluemoon_db");
+                .isEqualTo(System.getenv("BE1_ACCOUNT_TEST_DB"));
         for (String username : new String[]{"admin", "manager1", "ketoan1", "pending_user"}) {
             originalHashes.put(username, passwordHash(username));
             setPasswordHash(username, encoder.encode(samplePassword));
