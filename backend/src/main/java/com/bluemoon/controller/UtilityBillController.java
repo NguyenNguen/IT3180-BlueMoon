@@ -5,6 +5,7 @@ import com.bluemoon.dto.utility.UtilityBillResponse;
 import com.bluemoon.service.UtilityBillService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -75,7 +76,7 @@ public class UtilityBillController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
     public ResponseEntity<List<UtilityBillResponse>> createBillsBatch(
             @RequestBody @NotEmpty(message = "Danh sách hóa đơn không được để trống")
-            List<@Valid UtilityBillRequest> requests) {
+            List<@NotNull(message = "Dòng hóa đơn không được để trống") @Valid UtilityBillRequest> requests) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(utilityBillService.createBatch(requests));
     }

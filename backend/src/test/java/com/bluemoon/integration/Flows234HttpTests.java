@@ -5,6 +5,7 @@ import com.bluemoon.service.ResidencyEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -30,6 +31,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
+@EnabledIfEnvironmentVariable(named = "BLUEMOON_FLOW_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class Flows234HttpTests {
 
     @LocalServerPort private int port;
@@ -52,7 +54,7 @@ class Flows234HttpTests {
     @BeforeEach
     void authenticateTestRoles() throws Exception {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo("bluemoon_db");
+                .isEqualTo(System.getenv("BLUEMOON_FLOW_TEST_DB"));
         insertAccount("ADMIN");
         insertAccount("MANAGER");
         insertAccount("ACCOUNTANT");
@@ -95,18 +97,18 @@ class Flows234HttpTests {
         assertThat(billingUnit.path("id").asLong()).isEqualTo(source);
         api(403, "GET", "/api/residents/" + resident + "/details", accountant, null);
 
-        long mandatory = feeType("BAT_BUOC", new BigDecimal("100.00"));
+        long mandatory = feeType("BAT_BUOC", new BigDecimal("100.01"));
         long campaign = campaign(mandatory);
         api(200, "PUT", "/api/fee-types/" + mandatory, admin,
                 feeTypeBody("BAT_BUOC", new BigDecimal("150.00")));
         assertThat(api(200, "GET", "/api/fee-campaigns/" + campaign, accountant, null)
-                .path("unitPrice").decimalValue()).isEqualByComparingTo("100.00");
+                .path("unitPrice").decimalValue()).isEqualByComparingTo("100.01");
         assertThat(generate(campaign).path("generatedCount").asInt()).isPositive();
         assertThat(generate(campaign).path("generatedCount").asInt()).isZero();
 
         var debts = api(200, "GET", "/api/payments?campaignId=" + campaign, accountant, null).valueStream().toList();
         var sourceDebt = debts.stream().filter(row -> row.path("apartmentId").asLong() == source).findFirst().orElseThrow();
-        assertThat(sourceDebt.path("amountDue").decimalValue()).isEqualByComparingTo("6050.00");
+        assertThat(sourceDebt.path("amountDue").decimalValue()).isEqualByComparingTo("6050.61");
         assertThat(debts).noneMatch(row -> row.path("apartmentId").asLong() == destination);
         long paymentId = sourceDebt.path("id").asLong();
         assertThat(api(200, "GET", "/api/residents/" + resident, manager, null)
@@ -126,21 +128,53 @@ class Flows234HttpTests {
         assertThat(reloaded.path("amountPaid").decimalValue()).isEqualByComparingTo("2000.00");
         assertThat(generate(campaign).path("generatedCount").asInt()).isZero();
         pay(destination, campaign, BigDecimal.ONE, 404);
-        pay(source, campaign, new BigDecimal("4051.00"), 400);
+        pay(source, campaign, new BigDecimal("4050.62"), 400);
+        pay(source, campaign, new BigDecimal("0.011"), 400);
         assertThat(storedAmount(source, campaign)).isEqualByComparingTo("2000.00");
 
-        assertThat(pay(source, campaign, new BigDecimal("4050.00"), 200).path("status").asText()).isEqualTo("DA_NOP");
+        assertThat(pay(source, campaign, new BigDecimal("4050.61"), 200).path("status").asText()).isEqualTo("DA_NOP");
         pay(source, campaign, BigDecimal.ONE, 400);
-        assertThat(storedAmount(source, campaign)).isEqualByComparingTo("6050.00");
+        assertThat(storedAmount(source, campaign)).isEqualByComparingTo("6050.61");
+        var settled = api(200, "GET", "/api/payments?campaignId=" + campaign + "&apartmentId=" + source
+                + "&status=DA_NOP", accountant, null);
+        assertThat(settled.size()).isEqualTo(1);
+        assertThat(settled.get(0).path("id").asLong()).isEqualTo(paymentId);
+        assertThat(settled.get(0).path("amountPaid").decimalValue()).isEqualByComparingTo("6050.61");
+        assertThat(api(200, "GET", "/api/payments?campaignId=" + campaign, accountant, null).size())
+                .isEqualTo(debts.size());
         assertThat(api(200, "GET", "/api/residents/" + resident + "/residency-events", manager, null)
                 .path("totalElements").asInt()).isEqualTo(2);
         assertThat(residency.getPresence(destination, day).members()).isEqualTo(1);
         var after = dashboard();
         assertThat(after.path("totalAmountPaid").decimalValue().subtract(before.path("totalAmountPaid").decimalValue()))
-                .isEqualByComparingTo("6050.00");
+                .isEqualByComparingTo("6050.61");
         assertThat(after.path("unpaidPaymentCount").asLong()).isEqualTo(before.path("unpaidPaymentCount").asLong() - 1);
         api(400, "DELETE", "/api/fee-campaigns/" + campaign, manager, null);
         api(401, "GET", "/api/payments/" + paymentId, null, null);
+    }
+
+    @Test
+    void concurrentGenerationCreatesEachEligibleDebtExactlyOnce() throws Exception {
+        long occupied = apartment("GEN", "OCCUPIED");
+        long vacant = apartment("EMPTY", "VACANT");
+        long campaign = campaign(feeType("BAT_BUOC", new BigDecimal("100.00")));
+        long eligible = jdbc.sql("SELECT COUNT(*) FROM apartments WHERE status = 'OCCUPIED'")
+                .query(Long.class).single();
+        var generate = request("POST", "/api/fee-campaigns/" + campaign + "/generate-payments", manager, Map.of()).build();
+
+        var results = sendConcurrently(generate).stream().map(response -> json(200, response)).toList();
+        assertThat(results).extracting(result -> result.path("generatedCount").asLong())
+                .containsExactlyInAnyOrder(eligible, 0L, 0L, 0L, 0L, 0L);
+        assertThat(results).extracting(result -> result.path("skippedCount").asLong())
+                .containsExactlyInAnyOrder(0L, eligible, eligible, eligible, eligible, eligible);
+        var rows = api(200, "GET", "/api/payments?campaignId=" + campaign, accountant, null).valueStream().toList();
+        assertThat(rows).hasSize((int) eligible).allSatisfy(row -> {
+            assertThat(row.path("amountPaid").decimalValue()).isEqualByComparingTo("0.00");
+            assertThat(row.path("status").asText()).isEqualTo("CHUA_NOP");
+        });
+        assertThat(rows).extracting(row -> row.path("apartmentId").asLong()).doesNotHaveDuplicates().doesNotContain(vacant);
+        assertThat(rows).filteredOn(row -> row.path("apartmentId").asLong() == occupied).singleElement()
+                .satisfies(row -> assertThat(row.path("amountDue").decimalValue()).isEqualByComparingTo("6050.00"));
     }
 
     @Test
@@ -153,6 +187,10 @@ class Flows234HttpTests {
         assertThat(responses).filteredOn(response -> response.statusCode() == 200).hasSize(1);
         assertThat(responses).filteredOn(response -> response.statusCode() == 400).hasSize(5);
         assertThat(storedAmount(apartment, campaign)).isEqualByComparingTo("4000.00");
+        var rows = api(200, "GET", "/api/payments?campaignId=" + campaign + "&apartmentId=" + apartment
+                + "&status=NOP_MOT_PHAN", accountant, null);
+        assertThat(rows.size()).isEqualTo(1);
+        assertThat(rows.get(0).path("amountDue").decimalValue()).isEqualByComparingTo("6050.00");
     }
 
     @Test
@@ -162,11 +200,22 @@ class Flows234HttpTests {
         api(400, "POST", "/api/fee-campaigns/" + campaign + "/generate-payments", manager, Map.of());
 
         var responses = concurrentPayments(apartment, campaign, new BigDecimal("10.25"));
-        assertThat(responses).extracting(HttpResponse::statusCode).containsOnly(200);
+        var contributions = responses.stream().map(response -> json(200, response)).toList();
+        assertThat(contributions).extracting(row -> row.path("amountPaid").decimalValue())
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(new BigDecimal("10.25"), new BigDecimal("20.50"), new BigDecimal("30.75"),
+                        new BigDecimal("41.00"), new BigDecimal("51.25"), new BigDecimal("61.50"));
+        long paymentId = contributions.get(0).path("id").asLong();
+        assertThat(contributions).extracting(row -> row.path("id").asLong()).containsOnly(paymentId);
         var summary = api(200, "GET", "/api/statistics/contributions/" + campaign, login("ACCOUNTANT"), null);
         assertThat(summary.path("participatingApartments").asLong()).isEqualTo(1);
         assertThat(summary.path("totalCollected").decimalValue()).isEqualByComparingTo("61.50");
         assertThat(storedAmount(apartment, campaign)).isEqualByComparingTo("61.50");
+        var rows = api(200, "GET", "/api/payments?campaignId=" + campaign + "&apartmentId=" + apartment,
+                accountant, null);
+        assertThat(rows.size()).isEqualTo(1);
+        assertThat(rows.get(0).path("status").asText()).isEqualTo("DA_NOP");
+        assertThat(rows.get(0).path("amountDue").decimalValue()).isEqualByComparingTo("0.00");
     }
 
     private void insertAccount(String role) {
@@ -222,7 +271,11 @@ class Flows234HttpTests {
 
     private List<HttpResponse<String>> concurrentPayments(long apartment, long campaign, BigDecimal amount) {
         var payment = request("POST", "/api/payments/pay", accountant, paymentBody(apartment, campaign, amount)).build();
-        var inFlight = IntStream.range(0, 6).mapToObj(index -> http.sendAsync(payment, HttpResponse.BodyHandlers.ofString()))
+        return sendConcurrently(payment);
+    }
+
+    private List<HttpResponse<String>> sendConcurrently(HttpRequest request) {
+        var inFlight = IntStream.range(0, 6).mapToObj(index -> http.sendAsync(request, HttpResponse.BodyHandlers.ofString()))
                 .toList();
         return inFlight.stream().map(CompletableFuture::join).toList();
     }

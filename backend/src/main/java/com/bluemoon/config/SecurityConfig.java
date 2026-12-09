@@ -56,9 +56,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(jwtAuthenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
-                        .requestMatchers("/api/apartments/**", "/api/residents/**").hasRole("MANAGER")
+                        .requestMatchers(HttpMethod.HEAD, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
+                        .requestMatchers("/api/apartments", "/api/apartments/**", "/api/residents", "/api/residents/**")
+                            .hasRole("MANAGER")
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())

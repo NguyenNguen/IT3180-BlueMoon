@@ -109,6 +109,7 @@ CREATE TABLE fee_types (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     category ENUM('BAT_BUOC', 'TU_NGUYEN', 'GUI_XE', 'TIEN_ICH') NOT NULL,
+    parking_vehicle_type ENUM('XE_MAY', 'O_TO') NULL, -- Chỉ dùng cho GUI_XE
     unit_price DECIMAL(12, 2) DEFAULT 0,        -- Đơn giá (theo m2 hoặc theo xe; tự nguyện = 0)
     unit VARCHAR(50),                           -- VD: 'VND/m2/thang', 'VND/xe/thang', 'Tự nguyện'
     description TEXT,

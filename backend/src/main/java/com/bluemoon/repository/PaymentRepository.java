@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Repository interface for managing {@link Payment} entities.
@@ -15,22 +16,6 @@ import java.util.Optional;
  */
 @Repository
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
-
-    /**
-     * Retrieves all payment records belonging to a specific apartment.
-     *
-     * @param apartmentId the ID of the apartment
-     * @return a list of payments made by or billed to the apartment
-     */
-    List<Payment> findByApartmentId(Long apartmentId);
-
-    /**
-     * Retrieves all payment records associated with a specific fee campaign.
-     *
-     * @param campaignId the ID of the fee campaign
-     * @return a list of payments under the specified campaign
-     */
-    List<Payment> findByCampaignId(Long campaignId);
 
     /**
      * Retrieves the specific payment record for an apartment within a given fee campaign.
@@ -41,23 +26,23 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
      */
     Optional<Payment> findByApartmentIdAndCampaignId(Long apartmentId, Long campaignId);
 
-    /**
-     * Retrieves all payment records matching a specific payment status.
-     *
-     * @param status the payment status (e.g., PAID, UNPAID, PARTIAL)
-     * @return a list of payments with the given status
-     */
-    List<Payment> findByStatus(String status);
+    @Query("SELECT p.apartment.id FROM Payment p WHERE p.campaign.id = :campaignId")
+    Set<Long> findBilledApartmentIds(@Param("campaignId") Long campaignId);
 
-    //Additional function
-    // Check if an apartment already has a generated payment record in this campaign (prevents duplicates on repeated clicks)
-    boolean existsByApartmentIdAndCampaignId(Long apartmentId, Long campaignId);
-
-    // Check if a campaign already has any generated debts or payment transactions (prevents accidental deletion of active campaigns)
     boolean existsByCampaignId(Long campaignId);
 
-    // Filter apartment payment records within a campaign by payment status (CHUA_NOP, NOP_MOT_PHAN, DA_NOP)
-    List<Payment> findByCampaignIdAndStatus(Long campaignId, String status);
+    @Query("""
+            SELECT p FROM Payment p
+            JOIN FETCH p.apartment
+            JOIN FETCH p.campaign
+            LEFT JOIN FETCH p.collectedBy
+            WHERE (:campaignId IS NULL OR p.campaign.id = :campaignId)
+              AND (:apartmentId IS NULL OR p.apartment.id = :apartmentId)
+              AND (:status IS NULL OR p.status = :status)
+            ORDER BY p.id
+            """)
+    List<Payment> search(@Param("campaignId") Long campaignId, @Param("apartmentId") Long apartmentId,
+                         @Param("status") String status);
 
     @Query("""
             SELECT p FROM Payment p
@@ -65,7 +50,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             JOIN FETCH p.campaign c
             JOIN FETCH c.feeType ft
             LEFT JOIN FETCH p.collectedBy
-            WHERE UPPER(ft.category) <> 'TU_NGUYEN'
+            WHERE ft.category IN :feeCategories
               AND (:campaignId IS NULL OR c.id = :campaignId)
               AND (:billingYear IS NULL OR c.billingYear = :billingYear)
               AND (:billingMonth IS NULL OR c.billingMonth = :billingMonth)
@@ -74,6 +59,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             ORDER BY c.billingYear DESC, c.billingMonth DESC, a.apartmentCode ASC
             """)
     List<Payment> findMandatoryPaymentsForStatistics(
+            @Param("feeCategories") Set<String> feeCategories,
             @Param("campaignId") Long campaignId,
             @Param("billingYear") Integer billingYear,
             @Param("billingMonth") Integer billingMonth,

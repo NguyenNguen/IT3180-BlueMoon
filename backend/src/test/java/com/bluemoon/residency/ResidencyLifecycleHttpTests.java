@@ -5,6 +5,7 @@ import com.bluemoon.service.ResidencyEventService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -27,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "server.address=127.0.0.1")
+@EnabledIfEnvironmentVariable(named = "BE1_RESIDENCE_TEST_DB", matches = "bluemoonbe1test[0-9a-f]{12}")
 class ResidencyLifecycleHttpTests {
 
     private static final String APARTMENTS = "/api/apartments";
@@ -52,7 +54,7 @@ class ResidencyLifecycleHttpTests {
     @BeforeEach
     void approveManagerThroughHttp() throws Exception {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
-                .isEqualTo("bluemoon_db");
+                .isEqualTo(System.getenv("BE1_RESIDENCE_TEST_DB"));
         String adminName = "admin-" + suffix;
         accounts.add(adminName);
         jdbc.sql("""

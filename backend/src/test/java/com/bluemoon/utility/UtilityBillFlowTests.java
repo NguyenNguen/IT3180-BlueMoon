@@ -14,6 +14,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -101,6 +103,12 @@ class UtilityBillFlowTests {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.length()").value(2));
 
+        mvc.perform(put("/api/utility-bills/" + billId).header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                                "apartmentId", aptId, "utilityType", "NUOC", "billingMonth", 2,
+                                "billingYear", 2027, "amount", 800000))))
+                .andExpect(status().isConflict());
+
         // Xác nhận thanh toán PUT /api/utility-bills/{id}/pay -> DA_NOP
         mvc.perform(put("/api/utility-bills/" + billId + "/pay").header("Authorization", accountant))
                 .andExpect(status().isOk())
@@ -143,6 +151,48 @@ class UtilityBillFlowTests {
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/utility-bills/" + unpaidId).header("Authorization", manager))
                 .andExpect(status().isNoContent());
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT amount FROM utility_bills WHERE id = ? AND status = 'DA_NOP' AND utility_type = 'DIEN'")
+                .param(billId).query(BigDecimal.class).single()).isEqualByComparingTo("750000");
+        assertThat(jdbc.sql("SELECT COUNT(*) FROM utility_bills WHERE apartment_id = ?")
+                .param(aptId).query(Long.class).single()).isEqualTo(3);
+    }
+
+    @Test
+    void rejectsEntireBatchesWithNullInvalidOrDuplicateRows() throws Exception {
+        String accountant = token("ketoan1");
+        long apartment = insertApartment("BATCH-" + shortId());
+        var existing = bill(apartment, "DIEN", 6, 200000);
+        mvc.perform(post("/api/utility-bills").header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(existing)))
+                .andExpect(status().isCreated());
+        var first = bill(apartment, "NUOC", 6, 150000);
+
+        assertRejectedBatch(accountant, apartment, Arrays.asList(first, null), 400);
+        assertRejectedBatch(accountant, apartment, List.of(first, bill(apartment, "INTERNET", 13, 100000)), 400);
+        assertRejectedBatch(accountant, apartment,
+                List.of(first, bill(apartment, "INTERNET", 6, new BigDecimal("10.001"))), 400);
+        assertRejectedBatch(accountant, apartment,
+                List.of(first, bill(apartment, "INTERNET", 6, new BigDecimal("10000000000.00"))), 400);
+        assertRejectedBatch(accountant, apartment, List.of(first, bill(Long.MAX_VALUE, "INTERNET", 6, 100000)), 404);
+        assertRejectedBatch(accountant, apartment, List.of(first, bill(apartment, "nuoc", 6, 180000)), 409);
+        assertRejectedBatch(accountant, apartment, List.of(first, existing), 409);
+    }
+
+    private Map<String, Object> bill(long apartment, String type, int month, Number amount) {
+        return Map.of("apartmentId", apartment, "utilityType", type, "billingMonth", month,
+                "billingYear", 2027, "amount", amount);
+    }
+
+    private void assertRejectedBatch(String token, long apartment, List<?> batch, int expected) throws Exception {
+        mvc.perform(post("/api/utility-bills/batch").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(batch)))
+                .andExpect(status().is(expected));
+        entityManager.flush();
+        assertThat(jdbc.sql("SELECT utility_type FROM utility_bills WHERE apartment_id = ?")
+                .param(apartment).query(String.class).list()).containsExactly("DIEN");
+        assertThat(jdbc.sql("SELECT amount FROM utility_bills WHERE apartment_id = ?")
+                .param(apartment).query(BigDecimal.class).single()).isEqualByComparingTo("200000");
     }
 
     private long insertApartment(String code) {

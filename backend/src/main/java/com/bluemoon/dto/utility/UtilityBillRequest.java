@@ -1,6 +1,7 @@
 package com.bluemoon.dto.utility;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -31,6 +32,7 @@ public class UtilityBillRequest {
 
     @NotNull(message = "Số tiền không được để trống")
     @DecimalMin(value = "0.01", message = "Số tiền phải lớn hơn 0")
+    @Digits(integer = 10, fraction = 2, message = "Số tiền có tối đa 10 chữ số nguyên và 2 chữ số thập phân")
     private BigDecimal amount;
 
     private String status;

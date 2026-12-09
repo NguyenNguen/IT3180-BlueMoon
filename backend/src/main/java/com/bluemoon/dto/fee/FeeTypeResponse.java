@@ -15,6 +15,7 @@ public class FeeTypeResponse {
     private Long id;
     private String name;
     private String category;
+    private String parkingVehicleType;
     private BigDecimal unitPrice;
     private String unit;
     private String description;

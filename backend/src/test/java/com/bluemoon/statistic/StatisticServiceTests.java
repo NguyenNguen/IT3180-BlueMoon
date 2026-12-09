@@ -15,6 +15,7 @@ import com.bluemoon.exception.BadRequestException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.FeeCampaignRepository;
 import com.bluemoon.repository.PaymentRepository;
+import com.bluemoon.repository.ResidencyAbsenceRepository;
 import com.bluemoon.repository.ResidentRepository;
 import com.bluemoon.repository.UtilityBillRepository;
 import com.bluemoon.repository.VehicleRepository;
@@ -26,10 +27,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,15 +46,21 @@ class StatisticServiceTests {
 
     @Mock private ApartmentRepository apartmentRepository;
     @Mock private ResidentRepository residentRepository;
+    @Mock private ResidencyAbsenceRepository absenceRepository;
     @Mock private VehicleRepository vehicleRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private FeeCampaignRepository feeCampaignRepository;
     @Mock private UtilityBillRepository utilityBillRepository;
+    @Mock private Clock statisticClock;
 
     @InjectMocks private StatisticService statisticService;
 
     @Test
     void computesDashboardMetricsWithAllCountsAndPeriodTotals() {
+        LocalDate day = LocalDate.of(2027, 7, 15);
+        when(statisticClock.getZone()).thenReturn(ZoneOffset.UTC);
+        when(statisticClock.instant()).thenReturn(day.atStartOfDay().toInstant(ZoneOffset.UTC));
+        when(absenceRepository.countAbsentOn(null, day)).thenReturn(2L);
         when(apartmentRepository.count()).thenReturn(6L);
         when(apartmentRepository.countByStatus("OCCUPIED")).thenReturn(5L);
         when(apartmentRepository.countByStatus("VACANT")).thenReturn(1L);
@@ -97,6 +107,9 @@ class StatisticServiceTests {
         assertThat(dashboard.getOccupiedApartments()).isEqualTo(5L);
         assertThat(dashboard.getVacantApartments()).isEqualTo(1L);
         assertThat(dashboard.getActiveResidents()).isEqualTo(11L);
+        assertThat(dashboard.getPermanentResidents()).isEqualTo(9L);
+        assertThat(dashboard.getTemporaryResidents()).isEqualTo(1L);
+        assertThat(dashboard.getAbsentResidents()).isEqualTo(2L);
         assertThat(dashboard.getActiveVehicles()).isEqualTo(8L);
         assertThat(dashboard.getMotorbikeCount()).isEqualTo(6L);
         assertThat(dashboard.getCarCount()).isEqualTo(2L);
@@ -111,7 +124,8 @@ class StatisticServiceTests {
 
     @Test
     void computesDebtStatisticsAndGuardsZeroTotalDue() {
-        when(paymentRepository.findMandatoryPaymentsForStatistics(null, 2026, 12, null, null))
+        when(paymentRepository.findMandatoryPaymentsForStatistics(Set.of("BAT_BUOC", "GUI_XE"),
+                null, 2026, 12, null, null))
                 .thenReturn(List.of());
 
         DebtStatisticResponse emptyDebt = statisticService.getDebtStatistics(null, 12, 2026, null, null);
@@ -134,7 +148,8 @@ class StatisticServiceTests {
                 .amountDue(new BigDecimal("500000")).amountPaid(new BigDecimal("200000"))
                 .status("NOP_MOT_PHAN").build();
 
-        when(paymentRepository.findMandatoryPaymentsForStatistics(null, 2026, 12, null, null))
+        when(paymentRepository.findMandatoryPaymentsForStatistics(Set.of("BAT_BUOC", "GUI_XE"),
+                null, 2026, 12, null, null))
                 .thenReturn(List.of(completed, partial));
 
         DebtStatisticResponse debt = statisticService.getDebtStatistics(null, 12, 2026, null, null);

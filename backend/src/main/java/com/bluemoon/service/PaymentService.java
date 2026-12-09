@@ -17,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,6 +36,7 @@ public class PaymentService {
     private static final String STATUS_UNPAID = "CHUA_NOP";
     private static final String STATUS_PARTIAL = "NOP_MOT_PHAN";
     private static final String STATUS_PAID = "DA_NOP";
+    private static final Set<String> PAYMENT_STATUSES = Set.of(STATUS_UNPAID, STATUS_PARTIAL, STATUS_PAID);
     private static final DateTimeFormatter NOTE_DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -52,20 +55,15 @@ public class PaymentService {
      */
     @Transactional(readOnly = true)
     public List<PaymentResponse> getPayments(Long campaignId, Long apartmentId, String status) {
-        List<Payment> payments;
-
-        if (campaignId != null && status != null && !status.isBlank()) {
-            payments = paymentRepository.findByCampaignIdAndStatus(
-                    campaignId, status.trim().toUpperCase());
-        } else if (campaignId != null) {
-            payments = paymentRepository.findByCampaignId(campaignId);
-        } else if (apartmentId != null) {
-            payments = paymentRepository.findByApartmentId(apartmentId);
-        } else {
-            payments = paymentRepository.findAll();
+        String normalizedStatus = status == null || status.isBlank() ? null : status.trim().toUpperCase(Locale.ROOT);
+        if (normalizedStatus != null && !PAYMENT_STATUSES.contains(normalizedStatus)) {
+            throw new BadRequestException("Trạng thái thanh toán không hợp lệ.");
+        }
+        if ((campaignId != null && campaignId <= 0) || (apartmentId != null && apartmentId <= 0)) {
+            throw new BadRequestException("ID căn hộ và ID đợt thu phải lớn hơn 0.");
         }
 
-        return payments.stream()
+        return paymentRepository.search(campaignId, apartmentId, normalizedStatus).stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -93,14 +91,15 @@ public class PaymentService {
      */
     @Transactional
     public PaymentResponse recordPayment(PaymentRequest request) {
-        // Lock even for a first contribution, when there is no payment row to lock yet.
+        // Acquire the campaign lock first so its deletion cannot race with collection.
+        FeeCampaign campaign = feeCampaignRepository.findForCollectionById(request.getCampaignId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Không tìm thấy đợt thu với ID: " + request.getCampaignId()));
+
+        // Lock the apartment even for a first contribution, when no payment row exists yet.
         Apartment apartment = apartmentRepository.findForCollectionById(request.getApartmentId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy căn hộ với ID: " + request.getApartmentId()));
-
-        FeeCampaign campaign = feeCampaignRepository.findById(request.getCampaignId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy đợt thu với ID: " + request.getCampaignId()));
 
         FeeType feeType = campaign.getFeeType();
         User collector = getCurrentUserOrNull();
@@ -134,7 +133,7 @@ public class PaymentService {
                         .amountPaid(BigDecimal.ZERO)
                         .build());
 
-        BigDecimal updatedPaid = payment.getAmountPaid().add(request.getAmountPaid());
+        BigDecimal updatedPaid = BillingAmounts.requireStorable(payment.getAmountPaid().add(request.getAmountPaid()));
         payment.setAmountPaid(updatedPaid);
         payment.setStatus(STATUS_PAID);
         payment.setNote(appendPaymentHistoryNote(payment.getNote(), request, now));

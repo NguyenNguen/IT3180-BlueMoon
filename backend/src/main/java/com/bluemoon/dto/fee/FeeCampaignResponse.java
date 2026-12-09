@@ -18,6 +18,7 @@ public class FeeCampaignResponse {
     private Long feeTypeId;
     private String feeTypeName;
     private String feeCategory;
+    private String parkingVehicleType;
     private String title;
     private BigDecimal unitPrice;
     private Integer billingMonth;

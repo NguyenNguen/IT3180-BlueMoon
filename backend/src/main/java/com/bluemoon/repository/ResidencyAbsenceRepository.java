@@ -25,11 +25,13 @@ public interface ResidencyAbsenceRepository extends JpaRepository<ResidencyAbsen
             join departed.resident resident
             left join absence.returnEvent returned
             left join absence.terminationEvent terminated
-            where departed.apartment.id = :apartmentId and departed.startDate <= :date
+            where departed.apartment is not null
+              and (:apartmentId is null or departed.apartment.id = :apartmentId)
+              and departed.startDate <= :date
               and (returned.id is null or returned.startDate > :date)
               and (terminated.id is null or terminated.startDate > :date)
               and exists (select m.id from ResidencyMembership m
-                  where m.resident = resident and m.apartment.id = :apartmentId and m.startDate <= :date
+                  where m.resident = resident and m.apartment = departed.apartment and m.startDate <= :date
                     and (m.endDate is null or m.endDate > :date))
             """)
     long countAbsentOn(@Param("apartmentId") Long apartmentId, @Param("date") LocalDate date);

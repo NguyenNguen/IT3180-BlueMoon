@@ -1,7 +1,9 @@
 package com.bluemoon.repository;
 
 import com.bluemoon.entity.Vehicle;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -63,6 +65,10 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
     @Query("SELECT v FROM Vehicle v JOIN FETCH v.apartment WHERE v.id = :id")
     Optional<Vehicle> findWithApartmentById(@Param("id") Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT v FROM Vehicle v WHERE v.id = :id")
+    Optional<Vehicle> findForUpdateById(@Param("id") Long id);
 
     @Query("""
             SELECT v FROM Vehicle v JOIN FETCH v.apartment a
