@@ -1,9 +1,9 @@
 package com.bluemoon.config;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -51,15 +51,14 @@ public class SecurityConfig {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
-                .exceptionHandling(ex -> ex.authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                         .accessDeniedHandler(jwtAuthenticationEntryPoint))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll() // <-- Sửa tại đây
+                        .requestMatchers("/api/auth/login", "/api/auth/register").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
-                        .requestMatchers(HttpMethod.HEAD, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
-                        .requestMatchers("/api/apartments", "/api/apartments/**", "/api/residents", "/api/residents/**")
-                            .hasRole("MANAGER")
+                        .requestMatchers("/api/apartments/**", "/api/residents/**").hasRole("MANAGER")
                         .anyRequest().authenticated()
                 )
                 .authenticationProvider(authenticationProvider())
@@ -83,7 +82,8 @@ public class SecurityConfig {
 
     /**
      * Exposes the Spring {@link AuthenticationManager} bean for programmatic login authentication.
-     *     * @param config the {@link AuthenticationConfiguration}
+     *
+     * @param config the {@link AuthenticationConfiguration}
      * @return the {@link AuthenticationManager} instance
      * @throws Exception if the authentication manager cannot be retrieved
      */
