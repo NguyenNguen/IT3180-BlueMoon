@@ -20,6 +20,41 @@ export const mockApartments = [
     { id: 6, apartmentCode: 'PH3001', floor: 30, areaM2: 160.0, apartmentType: 'PENTHOUSE', status: 'OCCUPIED', ownerName: 'Đỗ Quốc Khánh', ownerPhone: '0912000106' },
 ];
 
+export const mockFeeTypes = [
+    { id: 1, name: 'Phí dịch vụ chung cư', category: 'BAT_BUOC', parkingVehicleType: null, unitPrice: 6000, unit: 'VND/m2/thang', description: 'Vệ sinh, thu gom rác, bảo dưỡng cảnh quan và an ninh chung cư', isActive: true },
+    { id: 2, name: 'Phí quản lý chung cư', category: 'BAT_BUOC', parkingVehicleType: null, unitPrice: 7000, unit: 'VND/m2/thang', description: 'Chi phí vận hành và quản lý tòa nhà BlueMoon', isActive: true },
+    { id: 3, name: 'Quỹ vì người nghèo', category: 'TU_NGUYEN', parkingVehicleType: null, unitPrice: 0, unit: 'Tự nguyện', description: 'Đóng góp tự nguyện phối hợp UBND phường hỗ trợ hộ khó khăn', isActive: true },
+    { id: 4, name: 'Quỹ vì biển đảo Việt Nam', category: 'TU_NGUYEN', parkingVehicleType: null, unitPrice: 0, unit: 'Tự nguyện', description: 'Đóng góp tự nguyện hướng về biển đảo quê hương', isActive: true },
+    { id: 5, name: 'Phí gửi xe máy', category: 'GUI_XE', parkingVehicleType: 'XE_MAY', unitPrice: 70000, unit: 'VND/xe/thang', description: 'Phí trông giữ xe máy hàng tháng tại tầng hầm (v2.0)', isActive: true },
+    { id: 6, name: 'Phí gửi ô tô', category: 'GUI_XE', parkingVehicleType: 'O_TO', unitPrice: 1200000, unit: 'VND/xe/thang', description: 'Phí trông giữ ô tô hàng tháng tại tầng hầm (v2.0)', isActive: true },
+];
+
+const campaign = (id, feeTypeId, title, unitPrice, billingMonth, billingYear, startDate, dueDate, createdById) => {
+    const feeType = mockFeeTypes.find((f) => f.id === feeTypeId);
+    const creator = mockUsers.find((u) => u.id === createdById);
+    return {
+        id, feeTypeId, feeTypeName: feeType.name, feeCategory: feeType.category, parkingVehicleType: feeType.parkingVehicleType,
+        title, unitPrice, billingMonth, billingYear, startDate, dueDate,
+        createdById, createdByName: creator.fullName, createdAt: `${startDate}T08:00:00`,
+    };
+};
+
+export const mockFeeCampaigns = [
+    campaign(1, 1, 'Phí dịch vụ Tháng 12/2026', 6000, 12, 2026, '2026-12-01', '2026-12-15', 1),
+    campaign(2, 2, 'Phí quản lý Tháng 12/2026', 7000, 12, 2026, '2026-12-01', '2026-12-15', 1),
+    campaign(3, 3, 'Đợt quyên góp Quỹ vì người nghèo Năm 2026', 0, null, 2026, '2026-11-15', '2026-12-31', 2),
+    campaign(4, 4, 'Đợt quyên góp Quỹ vì biển đảo VN Năm 2026', 0, null, 2026, '2026-11-20', '2026-12-31', 2),
+    campaign(5, 5, 'Phí gửi xe máy Tháng 12/2026', 70000, 12, 2026, '2026-12-01', '2026-12-15', 3),
+    campaign(6, 6, 'Phí gửi ô tô Tháng 12/2026', 1200000, 12, 2026, '2026-12-01', '2026-12-15', 3),
+];
+
+/** Công nợ giả (PaymentResponse), chỉ đủ để xem chi tiết đợt thu khi chạy mock. */
+export const mockPayments = [
+    { id: 1, apartmentId: 2, apartmentCode: 'P601', campaignId: 1, campaignTitle: 'Phí dịch vụ Tháng 12/2026', amountDue: 453000, amountPaid: 453000, status: 'DA_NOP', paymentDate: '2026-12-05T09:30:00', payerName: 'Nguyễn Minh Quân', note: null },
+    { id: 2, apartmentId: 3, apartmentCode: 'P1002', campaignId: 1, campaignTitle: 'Phí dịch vụ Tháng 12/2026', amountDue: 540000, amountPaid: 200000, status: 'NOP_MOT_PHAN', paymentDate: '2026-12-06T10:00:00', payerName: 'Trần Văn Nam', note: null },
+    { id: 3, apartmentId: 4, apartmentCode: 'P1505', campaignId: 1, campaignTitle: 'Phí dịch vụ Tháng 12/2026', amountDue: 492000, amountPaid: 0, status: 'CHUA_NOP', paymentDate: null, payerName: null, note: null },
+];
+
 /** Giả lập độ trễ mạng để thấy được trạng thái loading. */
 export function mockDelay(data, ms = 300) {
     return new Promise((resolve) => setTimeout(() => resolve(structuredClone(data)), ms));

@@ -1,6 +1,7 @@
 import { DatePicker, Form, Input, InputNumber, Select, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { DATE_FORMAT, notBefore, toDateString, toDayjs } from '../utils/date';
+import { VEHICLE_TYPE } from '../utils/enums';
 import { formatCurrency } from '../utils/format';
 import FormModal from './FormModal';
 
@@ -26,10 +27,11 @@ function UnitPriceHint({ feeTypes, campaign }) {
     if (!feeType) return null;
 
     const unitPrice = campaign ? campaign.unitPrice : feeType.unitPrice;
-    const text =
-        feeType.category === 'TU_NGUYEN'
-            ? 'Khoản tự nguyện: các hộ đóng tuỳ tâm, không sinh công nợ.'
-            : `Đơn giá áp dụng: ${formatCurrency(unitPrice)}${feeType.unit ? ` (${feeType.unit})` : ''}`;
+    let text = `Đơn giá áp dụng: ${formatCurrency(unitPrice)}${feeType.unit ? ` (${feeType.unit})` : ''}`;
+    if (feeType.category === 'TU_NGUYEN') text = 'Khoản tự nguyện: các hộ đóng tuỳ tâm, không sinh công nợ.';
+    if (feeType.category === 'GUI_XE' && feeType.parkingVehicleType) {
+        text += ` × số ${VEHICLE_TYPE[feeType.parkingVehicleType].label.toLowerCase()} đang gửi của căn hộ.`;
+    }
     return (
         <Typography.Paragraph type="secondary" style={{ marginTop: -16 }}>
             {text}
@@ -45,9 +47,17 @@ function UnitPriceHint({ feeTypes, campaign }) {
  */
 export default function FeeCampaignFormModal({ open, campaign, feeTypes = [], onCancel, onSubmit }) {
     const now = dayjs();
+    // Loại phí gửi xe chưa phân loại xe: backend trả 409 khi tạo đợt, nên khoá lại và ghi chú.
     const feeTypeOptions = feeTypes
         .filter((f) => f.isActive || f.id === campaign?.feeTypeId)
-        .map((f) => ({ value: f.id, label: f.name }));
+        .map((f) => {
+            const unclassified = f.category === 'GUI_XE' && !f.parkingVehicleType;
+            return {
+                value: f.id,
+                label: unclassified ? `${f.name} (chưa phân loại xe)` : f.name,
+                disabled: !campaign && unclassified,
+            };
+        });
 
     return (
         <FormModal
