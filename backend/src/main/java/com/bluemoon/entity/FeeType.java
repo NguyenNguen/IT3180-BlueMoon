@@ -23,6 +23,9 @@ public class FeeType {
     @Column(name = "category")
     private String category;
 
+    @Column(name = "parking_vehicle_type")
+    private String parkingVehicleType;
+
     @Column(name = "unit_price", precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
@@ -34,4 +37,5 @@ public class FeeType {
 
     @Column(name = "is_active")
     private Boolean isActive;
+
 }

@@ -1,6 +1,8 @@
 package com.bluemoon.dto.statistic;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -26,4 +28,16 @@ public class ContributionStatisticResponse {
 
     /** Total monetary amount donated across all participating apartments. */
     private BigDecimal totalCollected;
+
+    /** Billing year of the fundraising campaign. */
+    private Integer billingYear;
+
+    /** Campaign start date. */
+    private LocalDate startDate;
+
+    /** Campaign due date. */
+    private LocalDate dueDate;
+
+    /** Detailed list of household contributions. */
+    private List<ContributionItemResponse> details;
 }

@@ -8,6 +8,7 @@ import com.bluemoon.entity.FeeType;
 import com.bluemoon.entity.Payment;
 import com.bluemoon.entity.User;
 import com.bluemoon.exception.BadRequestException;
+import com.bluemoon.exception.DuplicateResourceException;
 import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.FeeCampaignRepository;
@@ -16,10 +17,10 @@ import com.bluemoon.repository.PaymentRepository;
 import com.bluemoon.repository.UserRepository;
 import com.bluemoon.repository.VehicleRepository;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -42,7 +43,6 @@ public class FeeCampaignService {
     private static final String APARTMENT_OCCUPIED = "OCCUPIED";
     private static final String VEHICLE_ACTIVE = "ACTIVE";
     private static final String VEHICLE_CAR = "O_TO";
-    private static final String VEHICLE_MOTORBIKE = "XE_MAY";
     private static final String PAYMENT_UNPAID = "CHUA_NOP";
 
     private final FeeCampaignRepository feeCampaignRepository;
@@ -62,17 +62,17 @@ public class FeeCampaignService {
      */
     @Transactional(readOnly = true)
     public List<FeeCampaignResponse> getAll(Integer year, Integer month, Long feeTypeId) {
-        List<FeeCampaign> campaigns;
-
-        if (year != null && month != null) {
-            campaigns = feeCampaignRepository.findByBillingYearAndBillingMonth(year, month);
-        } else if (feeTypeId != null) {
-            campaigns = feeCampaignRepository.findByFeeTypeId(feeTypeId);
-        } else {
-            campaigns = feeCampaignRepository.findAll();
+        if (year != null && year < 2020) {
+            throw new BadRequestException("Năm thu phải từ 2020.");
+        }
+        if (month != null && (month < 1 || month > 12)) {
+            throw new BadRequestException("Tháng thu phải từ 1 đến 12.");
+        }
+        if (feeTypeId != null && feeTypeId <= 0) {
+            throw new BadRequestException("ID loại phí phải lớn hơn 0.");
         }
 
-        return campaigns.stream()
+        return feeCampaignRepository.search(year, month, feeTypeId).stream()
                 .map(this::toResponse)
                 .toList();
     }
@@ -99,7 +99,7 @@ public class FeeCampaignService {
      */
     @Transactional
     public FeeCampaignResponse create(FeeCampaignRequest request) {
-        FeeType feeType = feeTypeRepository.findById(request.getFeeTypeId())
+        FeeType feeType = feeTypeRepository.findForCampaignCreation(request.getFeeTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Không tìm thấy loại phí với ID: " + request.getFeeTypeId()));
 
@@ -107,6 +107,7 @@ public class FeeCampaignService {
             throw new BadRequestException(
                     "Loại phí này đã ngừng sử dụng, không thể tạo đợt thu mới.");
         }
+        requireParkingClassification(feeType);
 
         validateDateRange(request);
 
@@ -137,9 +138,10 @@ public class FeeCampaignService {
      */
     @Transactional
     public FeeCampaignResponse update(Long id, FeeCampaignRequest request) {
-        FeeCampaign campaign = feeCampaignRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy đợt thu với ID: " + id));
+        FeeCampaign campaign = findForUpdate(id);
+        if (!campaign.getFeeType().getId().equals(request.getFeeTypeId())) {
+            throw new BadRequestException("Không thể đổi loại phí của đợt thu.");
+        }
 
         validateDateRange(request);
 
@@ -159,9 +161,7 @@ public class FeeCampaignService {
      */
     @Transactional
     public void delete(Long id) {
-        FeeCampaign campaign = feeCampaignRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy đợt thu với ID: " + id));
+        FeeCampaign campaign = findForUpdate(id);
 
         if (paymentRepository.existsByCampaignId(id)) {
             throw new BadRequestException(
@@ -180,12 +180,12 @@ public class FeeCampaignService {
      */
     @Transactional
     public Map<String, Object> generatePaymentsForCampaign(Long campaignId) {
-        FeeCampaign campaign = feeCampaignRepository.findById(campaignId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Không tìm thấy đợt thu với ID: " + campaignId));
+        // Serialize generation, updates and deletion before reading existing debts.
+        FeeCampaign campaign = findForUpdate(campaignId);
 
         FeeType feeType = campaign.getFeeType();
         String category = feeType.getCategory();
+        requireParkingClassification(feeType);
 
         if (CATEGORY_VOLUNTARY.equalsIgnoreCase(category)) {
             throw new BadRequestException(
@@ -193,11 +193,12 @@ public class FeeCampaignService {
         }
 
         List<Apartment> occupiedApartments = apartmentRepository.findByStatus(APARTMENT_OCCUPIED);
+        var billedApartmentIds = paymentRepository.findBilledApartmentIds(campaignId);
         List<Payment> paymentsToSave = new ArrayList<>();
         int skippedCount = 0;
 
         for (Apartment apartment : occupiedApartments) {
-            if (paymentRepository.existsByApartmentIdAndCampaignId(apartment.getId(), campaignId)) {
+            if (billedApartmentIds.contains(apartment.getId())) {
                 skippedCount++;
                 continue;
             }
@@ -219,6 +220,11 @@ public class FeeCampaignService {
         return result;
     }
 
+    private FeeCampaign findForUpdate(Long id) {
+        return feeCampaignRepository.findForUpdateById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đợt thu với ID: " + id));
+    }
+
     private Payment buildPaymentForApartment(
             Apartment apartment, FeeCampaign campaign, FeeType feeType) {
         String category = feeType.getCategory();
@@ -229,7 +235,7 @@ public class FeeCampaignService {
             // Formula: apartment area (m2) x frozen campaign unit price
             amountDue = apartment.getAreaM2().multiply(campaign.getUnitPrice());
         } else if (CATEGORY_PARKING.equalsIgnoreCase(category)) {
-            String vehicleType = resolveVehicleType(feeType.getName());
+            String vehicleType = feeType.getParkingVehicleType();
             long activeVehicleCount = vehicleRepository.countByApartmentIdAndVehicleTypeAndStatus(
                     apartment.getId(), vehicleType, VEHICLE_ACTIVE);
 
@@ -244,10 +250,11 @@ public class FeeCampaignService {
             amountDue = campaign.getUnitPrice();
         }
 
+        BigDecimal roundedDue = BillingAmounts.requireStorable(amountDue.setScale(2, RoundingMode.HALF_UP));
         return Payment.builder()
                 .apartment(apartment)
                 .campaign(campaign)
-                .amountDue(amountDue)
+                .amountDue(roundedDue)
                 .amountPaid(BigDecimal.ZERO)
                 .status(PAYMENT_UNPAID)
                 .note(note)
@@ -260,12 +267,10 @@ public class FeeCampaignService {
         }
     }
 
-    private String resolveVehicleType(String feeTypeName) {
-        String lower = feeTypeName != null ? feeTypeName.toLowerCase(Locale.ROOT) : "";
-        if (lower.contains("ô tô") || lower.contains("o to") || lower.contains("oto")) {
-            return VEHICLE_CAR;
+    private void requireParkingClassification(FeeType feeType) {
+        if (CATEGORY_PARKING.equals(feeType.getCategory()) && feeType.getParkingVehicleType() == null) {
+            throw new DuplicateResourceException("Cần xác nhận parkingVehicleType cho loại phí gửi xe ID " + feeType.getId() + ".");
         }
-        return VEHICLE_MOTORBIKE;
     }
 
     private User getCurrentUserOrNull() {
@@ -282,6 +287,7 @@ public class FeeCampaignService {
                 .feeTypeId(campaign.getFeeType().getId())
                 .feeTypeName(campaign.getFeeType().getName())
                 .feeCategory(campaign.getFeeType().getCategory())
+                .parkingVehicleType(campaign.getFeeType().getParkingVehicleType())
                 .title(campaign.getTitle())
                 .unitPrice(campaign.getUnitPrice())
                 .billingMonth(campaign.getBillingMonth())

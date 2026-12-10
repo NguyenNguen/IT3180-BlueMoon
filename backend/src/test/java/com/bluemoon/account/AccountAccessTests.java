@@ -32,6 +32,7 @@ class AccountAccessTests {
     @Autowired private JdbcClient jdbc;
     @Autowired private ObjectMapper json;
     @Autowired private PasswordEncoder encoder;
+
     @BeforeEach
     void requireIsolatedDatabase() {
         assertThat(jdbc.sql("SELECT DATABASE()").query(String.class).single())
@@ -60,11 +61,11 @@ class AccountAccessTests {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].username").value("approval-test"))
                 .andExpect(jsonPath("$.items[0].length()").value(3));
         mvc.perform(post(prefix + "/approval").header("Authorization", token("ketoan1"))
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                .contentType(MediaType.APPLICATION_JSON).content("""
                         {"role":"ACCOUNTANT"}
                         """)).andExpect(status().isForbidden());
         mvc.perform(post(prefix + "/approval").header("Authorization", admin)
-                        .contentType(MediaType.APPLICATION_JSON).content("""
+                .contentType(MediaType.APPLICATION_JSON).content("""
                         {"role":"ACCOUNTANT"}
                         """)).andExpect(status().isNoContent());
         String activated = tokenFrom(login("approval-test", password));

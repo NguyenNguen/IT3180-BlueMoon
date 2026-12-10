@@ -1,11 +1,14 @@
 -- 1. Tạo Database hỗ trợ đầy đủ tiếng Việt
+-- (Nếu muốn xóa sạch DB cũ để tạo mới hoàn toàn, bỏ dấu -- ở dòng dưới)
+-- DROP DATABASE IF EXISTS bluemoon_db;
+
 CREATE DATABASE IF NOT EXISTS bluemoon_db
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 
 USE bluemoon_db;
 
--- 2. Bảng tài khoản Ban quản trị
+-- 2. Bảng Tài khoản Ban quản trị
 CREATE TABLE users (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) NOT NULL UNIQUE,
@@ -32,7 +35,7 @@ CREATE TABLE apartments (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 4. Bảng Nhân khẩu / Cư dân
+-- 4. Bảng Nhân khẩu / Cư dân (đã tích hợp DA_KHAI_TU & intake_key)
 CREATE TABLE residents (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     apartment_id BIGINT NOT NULL,
@@ -42,41 +45,83 @@ CREATE TABLE residents (
     cccd VARCHAR(20) UNIQUE,
     phone VARCHAR(20),
     relationship_to_owner VARCHAR(50),          -- VD: Chủ hộ, Vợ, Con...
-    residency_status ENUM('THUONG_TRU', 'TAM_TRU', 'TAM_VANG', 'DA_CHUYEN_DI') DEFAULT 'THUONG_TRU',
+    residency_status ENUM('THUONG_TRU', 'TAM_TRU', 'TAM_VANG', 'DA_CHUYEN_DI', 'DA_KHAI_TU')
+        DEFAULT 'THUONG_TRU',
     move_in_date DATE,
     move_out_date DATE,
-    CONSTRAINT fk_resident_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id) ON DELETE CASCADE
+    intake_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    CONSTRAINT fk_resident_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_resident_intake_key (intake_key)
 );
 
--- 5. Bảng Biến đổi nhân khẩu (Tạm trú / Tạm vắng / Chuyển đi - đến)
+-- 5. Bảng Biến đổi nhân khẩu (đủ 7 loại sự kiện, căn hộ nguồn/đích, người ghi nhận & index)
 CREATE TABLE residency_logs (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     resident_id BIGINT NOT NULL,
-    change_type ENUM('TAM_TRU', 'TAM_VANG', 'CHUYEN_DEN', 'CHUYEN_DI') NOT NULL,
+    apartment_id BIGINT NULL,
+    destination_apartment_id BIGINT NULL,
+    change_type ENUM('TAM_TRU', 'TAM_VANG', 'CHUYEN_DEN', 'CHUYEN_DI', 'QUAY_VE', 'CHUYEN_CAN', 'KHAI_TU') NOT NULL,
     start_date DATE NOT NULL,
     end_date DATE,
     reason TEXT,
+    recorded_by BIGINT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_log_resident FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE CASCADE
+    CONSTRAINT fk_log_resident FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE CASCADE,
+    CONSTRAINT fk_residency_log_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id),
+    CONSTRAINT fk_residency_log_destination FOREIGN KEY (destination_apartment_id) REFERENCES apartments(id),
+    CONSTRAINT fk_residency_log_actor FOREIGN KEY (recorded_by) REFERENCES users(id),
+    INDEX idx_residency_logs_history (resident_id, created_at DESC, id DESC),
+    INDEX idx_residency_log_apartment (apartment_id, created_at DESC, id DESC),
+    INDEX idx_residency_log_destination (destination_apartment_id, created_at DESC, id DESC),
+    INDEX idx_residency_log_effective (resident_id, start_date, change_type)
 );
 
--- 6. Bảng Danh mục các khoản thu
+-- 6. Bảng Theo dõi vòng đời tạm vắng (liên kết sự kiện đi - về / kết thúc)
+CREATE TABLE residency_absences (
+    departure_log_id BIGINT PRIMARY KEY,
+    expected_return_date DATE,
+    return_log_id BIGINT NULL UNIQUE,
+    termination_log_id BIGINT NULL UNIQUE,
+    CONSTRAINT fk_absence_departure FOREIGN KEY (departure_log_id) REFERENCES residency_logs(id),
+    CONSTRAINT fk_absence_return FOREIGN KEY (return_log_id) REFERENCES residency_logs(id),
+    CONSTRAINT fk_absence_termination FOREIGN KEY (termination_log_id) REFERENCES residency_logs(id),
+    CONSTRAINT chk_absence_single_close CHECK (return_log_id IS NULL OR termination_log_id IS NULL)
+);
+
+-- 7. Bảng Lịch sử giai đoạn cư trú tại căn hộ (tối đa 1 bản ghi đang mở mỗi cư dân)
+CREATE TABLE residency_memberships (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    resident_id BIGINT NOT NULL,
+    apartment_id BIGINT NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE,
+    open_resident_id BIGINT GENERATED ALWAYS AS (IF(end_date IS NULL, resident_id, NULL)) VIRTUAL,
+    CONSTRAINT fk_membership_resident FOREIGN KEY (resident_id) REFERENCES residents(id) ON DELETE CASCADE,
+    CONSTRAINT fk_membership_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id),
+    CONSTRAINT chk_membership_dates CHECK (end_date IS NULL OR end_date > start_date),
+    UNIQUE KEY uq_membership_open (open_resident_id),
+    INDEX idx_membership_apartment_dates (apartment_id, start_date, end_date),
+    INDEX idx_membership_resident_dates (resident_id, start_date, end_date)
+);
+
+-- 8. Bảng Danh mục các khoản thu
 CREATE TABLE fee_types (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(150) NOT NULL,
     category ENUM('BAT_BUOC', 'TU_NGUYEN', 'GUI_XE', 'TIEN_ICH') NOT NULL,
+    parking_vehicle_type ENUM('XE_MAY', 'O_TO') NULL, -- Chỉ dùng cho GUI_XE
     unit_price DECIMAL(12, 2) DEFAULT 0,        -- Đơn giá (theo m2 hoặc theo xe; tự nguyện = 0)
     unit VARCHAR(50),                           -- VD: 'VND/m2/thang', 'VND/xe/thang', 'Tự nguyện'
     description TEXT,
     is_active BOOLEAN DEFAULT TRUE
 );
 
--- 7. Bảng Đợt thu / Kỳ thu
+-- 9. Bảng Đợt thu / Kỳ thu
 CREATE TABLE fee_campaigns (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     fee_type_id BIGINT NOT NULL,
-    title VARCHAR(200) NOT NULL,                -- VD: "Phí quản lý Tháng 12/2026"
-    unit_price DECIMAL(12, 2) NOT NULL DEFAULT 0, -- Lưu cứng đơn giá tại thời điểm tạo đợt thu
+    title VARCHAR(200) NOT NULL,                -- VD: "Phí quản lý Tháng 11/2026"
+    unit_price DECIMAL(12, 2) NOT NULL DEFAULT 0, -- Đóng băng đơn giá tại thời điểm tạo đợt thu
     billing_month INT,                          -- 1-12 (NULL nếu là quỹ tự nguyện theo năm/đợt)
     billing_year INT NOT NULL,
     start_date DATE NOT NULL,
@@ -87,7 +132,7 @@ CREATE TABLE fee_campaigns (
     CONSTRAINT fk_campaign_user FOREIGN KEY (created_by) REFERENCES users(id)
 );
 
--- 8. Bảng Thu phí / Đóng góp của từng hộ
+-- 10. Bảng Thu phí / Đóng góp của từng hộ
 CREATE TABLE payments (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     apartment_id BIGINT NOT NULL,
@@ -105,11 +150,7 @@ CREATE TABLE payments (
     UNIQUE KEY uq_apartment_campaign (apartment_id, campaign_id)
 );
 
--- ==========================================
--- CÁC BẢNG MỞ RỘNG CHO PHIÊN BẢN v2.0
--- ==========================================
-
--- 9. Bảng Phương tiện gửi xe (Xe máy / Ô tô)
+-- 11. Bảng Phương tiện gửi xe (Xe máy / Ô tô)
 CREATE TABLE vehicles (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     apartment_id BIGINT NOT NULL,
@@ -121,7 +162,7 @@ CREATE TABLE vehicles (
     CONSTRAINT fk_vehicle_apartment FOREIGN KEY (apartment_id) REFERENCES apartments(id) ON DELETE CASCADE
 );
 
--- 10. Bảng Thu hộ Điện, Nước, Internet
+-- 12. Bảng Thu hộ Điện, Nước, Internet
 CREATE TABLE utility_bills (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     apartment_id BIGINT NOT NULL,

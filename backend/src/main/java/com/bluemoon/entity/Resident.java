@@ -31,7 +31,11 @@ public class Resident {
     private String gender;
 
     @Column(name = "cccd", length = 20)
+    @ToString.Exclude
     private String cccd;
+
+    @Column(name = "intake_key", length = 36, updatable = false)
+    private String intakeKey;
 
     @Column(name = "phone", length = 20)
     private String phone;
