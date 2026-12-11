@@ -20,7 +20,7 @@ export const MENU_ITEMS = [
     { path: '/residents', label: 'Nhân khẩu', icon: <TeamOutlined /> },
     { path: '/fee-types', label: 'Khoản thu', icon: <UnorderedListOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
     { path: '/fee-campaigns', label: 'Đợt thu', icon: <FileTextOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
-    { path: '/payments', label: 'Thu phí', icon: <DollarOutlined />, roles: ['ADMIN', 'ACCOUNTANT'] },
+    { path: '/payments', label: 'Thu phí', icon: <DollarOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
     { path: '/vehicles', label: 'Gửi xe', icon: <CarOutlined /> },
     { path: '/utility-bills', label: 'Điện, nước, internet', icon: <ThunderboltOutlined />, roles: ['ADMIN', 'ACCOUNTANT'] },
     { path: '/users', label: 'Tài khoản', icon: <UserOutlined /> },

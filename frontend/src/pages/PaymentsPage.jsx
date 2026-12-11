@@ -1,595 +1,383 @@
-import {
-    CheckCircleOutlined,
-    DeleteOutlined,
-    DollarOutlined,
-    PrinterOutlined,
-    SearchOutlined,
-} from '@ant-design/icons';
-import {
-    Button,
-    Card,
-    Col,
-    DatePicker,
-    Form,
-    Input,
-    InputNumber,
-    Modal,
-    Row,
-    Select,
-    Space,
-    Statistic,
-    Table,
-    Tabs,
-    Tag,
-    Typography,
-    message,
-} from 'antd';
-import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { DollarOutlined, HeartOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
+import { App, Button, Card, Col, Empty, Input, Row, Select, Space, Statistic, Table, Tabs, Tooltip, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getErrorMessage } from '../api/axiosClient';
+import { getFeeCampaigns } from '../api/feeApi';
+import { getPayments, recordPayment } from '../api/paymentApi';
+import { getAllApartments } from '../api/residencyApi';
+import ApartmentSelect from '../components/ApartmentSelect';
+import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
-import { getCurrentUser } from '../utils/auth';
+import PaymentFormModal from '../components/PaymentFormModal';
+import { FEE_CATEGORY, PAYMENT_STATUS, toOptions } from '../utils/enums';
+import { formatCurrency, formatDateTime } from '../utils/format';
 
-const formatCurrency = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
+const sumBy = (list, key) => list.reduce((sum, item) => sum + Number(item[key] || 0), 0);
+const remainingOf = (p) => Math.max(Number(p.amountDue) - Number(p.amountPaid), 0);
+const periodOf = (c) =>
+    c.billingMonth ? `${String(c.billingMonth).padStart(2, '0')}/${c.billingYear}` : `Năm ${c.billingYear}`;
+const byNewest = (a, b) => b.billingYear - a.billingYear || (b.billingMonth ?? 0) - (a.billingMonth ?? 0) || b.id - a.id;
 
-const CAMPAIGNS = [
-    { id: 'cp1', name: 'Đợt thu tháng 12/2026 (Phí quản lý & Dịch vụ)' },
-    { id: 'cp2', name: 'Quỹ vì người nghèo 2026 (Tự nguyện)' },
-];
+/** Cột "lần thu gần nhất": backend chỉ giữ thông tin lượt nộp mới nhất của mỗi căn–đợt. */
+const lastPaymentColumn = {
+    title: 'Lần thu gần nhất',
+    key: 'last',
+    width: 200,
+    render: (_, p) =>
+        p.paymentDate ? (
+            <div>
+                <div>{formatDateTime(p.paymentDate)}</div>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {p.payerName} nộp{p.collectedByName ? `, ${p.collectedByName} thu` : ''}
+                </Typography.Text>
+            </div>
+        ) : (
+            <Typography.Text type="secondary">Chưa thu</Typography.Text>
+        ),
+};
 
-const INITIAL_OBLIGATIONS = [
-    {
-        id: 'ob1',
-        campaignId: 'cp1',
-        apartment: 'A12-04',
-        owner: 'Nguyễn Văn Hùng',
-        feeName: 'Phí quản lý vận hành',
-        isVoluntary: false,
-        amountDue: 549500,
-        amountPaid: 300000,
-    },
-    {
-        id: 'ob2',
-        campaignId: 'cp1',
-        apartment: 'A12-04',
-        owner: 'Nguyễn Văn Hùng',
-        feeName: 'Phí dịch vụ chung cư',
-        isVoluntary: false,
-        amountDue: 392500,
-        amountPaid: 0,
-    },
-    {
-        id: 'ob3',
-        campaignId: 'cp1',
-        apartment: 'B05-09',
-        owner: 'Trần Thị Mai',
-        feeName: 'Phí quản lý vận hành',
-        isVoluntary: false,
-        amountDue: 448000,
-        amountPaid: 448000,
-    },
-    {
-        id: 'ob4',
-        campaignId: 'cp2',
-        apartment: 'A12-04',
-        owner: 'Nguyễn Văn Hùng',
-        feeName: 'Quỹ vì người nghèo',
-        isVoluntary: true,
-        amountDue: 0,
-        amountPaid: 0,
-    },
-];
+const noteColumn = {
+    title: 'Ghi chú',
+    dataIndex: 'note',
+    width: 160,
+    ellipsis: { showTitle: false },
+    render: (note) => (note ? <Tooltip title={note}>{note}</Tooltip> : null),
+};
 
-const INITIAL_TRANSACTIONS = [
-    {
-        id: 'tx1',
-        receiptNo: 'PT-202612-001',
-        apartment: 'A12-04',
-        owner: 'Nguyễn Văn Hùng',
-        feeName: 'Phí quản lý vận hành',
-        amount: 300000,
-        paidAt: '2026-12-05',
-        method: 'Chuyển khoản',
-        collector: 'Kế toán Thu',
-        note: 'Nộp trước một phần',
-        status: 'ACTIVE',
-        cancelReason: '',
-    },
-    {
-        id: 'tx2',
-        receiptNo: 'PT-202612-002',
-        apartment: 'B05-09',
-        owner: 'Trần Thị Mai',
-        feeName: 'Phí quản lý vận hành',
-        amount: 448000,
-        paidAt: '2026-12-06',
-        method: 'Tiền mặt',
-        collector: 'Kế toán Thu',
-        note: '',
-        status: 'ACTIVE',
-        cancelReason: '',
-    },
-];
-
-const DEBT_LIST = [
-    { key: '1', apartment: 'A12-04', owner: 'Nguyễn Văn Hùng', totalDebt: 642000, debtMonths: 1 },
-    { key: '2', apartment: 'A08-02', owner: 'Lê Hoàng Nam', totalDebt: 2650000, debtMonths: 3 },
-    { key: '3', apartment: 'C11-06', owner: 'Phạm Minh Tuấn', totalDebt: 1450000, debtMonths: 2 },
-];
-
+/**
+ * Thu phí & đóng góp (Luồng 4). ADMIN, MANAGER, ACCOUNTANT.
+ * Mỗi dòng là tổng hợp của một căn trong một đợt thu: backend cộng dồn các lượt nộp,
+ * chưa có API lịch sử / huỷ từng lượt nên trang không có phiếu thu riêng cho từng lần.
+ */
 export default function PaymentsPage() {
-    const user = getCurrentUser();
-    const [selectedCampaign, setSelectedCampaign] = useState('cp1');
-    const [apartmentSearch, setApartmentSearch] = useState('');
-    const [selectedApartment, setSelectedApartment] = useState('A12-04');
+    const { message } = App.useApp();
+    const [campaigns, setCampaigns] = useState([]);
+    const [apartments, setApartments] = useState([]);
 
-    const [obligations, setObligations] = useState(INITIAL_OBLIGATIONS);
-    const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
+    // Tab "Theo đợt thu"
+    const [campaignId, setCampaignId] = useState();
+    const [status, setStatus] = useState();
+    const [codeSearch, setCodeSearch] = useState('');
+    const [campaignPayments, setCampaignPayments] = useState([]);
 
-    const [payTarget, setPayTarget] = useState(null);
-    const [cancelTarget, setCancelTarget] = useState(null);
-    const [debtMonthsFilter, setDebtMonthsFilter] = useState(0);
+    // Tab "Theo căn hộ"
+    const [apartmentId, setApartmentId] = useState();
+    const [apartmentPayments, setApartmentPayments] = useState([]);
 
-    const [payForm] = Form.useForm();
-    const [cancelForm] = Form.useForm();
+    const [loading, setLoading] = useState(false);
+    const [modal, setModal] = useState(null); // { campaign, payment | null }
 
-    const apartmentOptions = useMemo(() => {
-        const map = new Map();
-        obligations
-            .filter((o) => o.campaignId === selectedCampaign)
-            .forEach((o) => {
-                if (!map.has(o.apartment)) {
-                    map.set(o.apartment, { value: o.apartment, label: `${o.apartment} - ${o.owner}` });
-                }
-            });
-        return Array.from(map.values()).filter((opt) =>
-            opt.label.toLowerCase().includes(apartmentSearch.trim().toLowerCase())
-        );
-    }, [obligations, selectedCampaign, apartmentSearch]);
+    const campaign = campaigns.find((c) => c.id === campaignId);
+    const isVoluntary = campaign?.feeCategory === 'TU_NGUYEN';
+    const campaignById = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
 
-    const currentObligations = useMemo(() => {
-        return obligations.filter(
-            (o) => o.campaignId === selectedCampaign && o.apartment === selectedApartment
-        );
-    }, [obligations, selectedCampaign, selectedApartment]);
+    useEffect(() => {
+        getFeeCampaigns()
+            .then((list) => {
+                const sorted = [...list].sort(byNewest);
+                setCampaigns(sorted);
+                setCampaignId((current) => current ?? sorted[0]?.id);
+            })
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được danh sách đợt thu')));
 
-    const summary = useMemo(() => {
-        const due = currentObligations.reduce((s, o) => s + o.amountDue, 0);
-        const paid = currentObligations.reduce((s, o) => s + o.amountPaid, 0);
-        return { due, paid, remaining: Math.max(due - paid, 0) };
-    }, [currentObligations]);
+        // ADMIN không xem được /apartments (403): lấy danh sách căn từ các dòng công nợ đã có.
+        getAllApartments()
+            .catch(() =>
+                getPayments().then((list) => [
+                    ...new Map(list.map((p) => [p.apartmentId, { id: p.apartmentId, apartmentCode: p.apartmentCode }])).values(),
+                ])
+            )
+            .then((list) => setApartments([...list].sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode))))
+            .catch(() => {});
+    }, [message]);
 
-    const openPayModal = (record) => {
-        setPayTarget(record);
-        const remaining = Math.max(record.amountDue - record.amountPaid, 0);
-        payForm.setFieldsValue({
-            amount: record.isVoluntary ? undefined : remaining,
-            paidAt: dayjs(),
-            method: 'Tiền mặt',
-            collector: user?.fullName || 'Kế toán',
-            note: '',
-        });
-    };
-
-    const handleRecordPayment = (values) => {
-        const amount = Number(values.amount || 0);
-        if (amount <= 0) {
-            message.warning('Số tiền nộp phải lớn hơn 0 (hoặc bỏ qua nếu hộ không đóng khoản tự nguyện)');
-            return;
+    const loadCampaignPayments = useCallback(async () => {
+        if (!campaignId) return;
+        setLoading(true);
+        try {
+            setCampaignPayments(await getPayments({ campaignId, status }));
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được công nợ của đợt thu'));
+        } finally {
+            setLoading(false);
         }
+    }, [campaignId, status, message]);
 
-        setObligations((prev) =>
-            prev.map((o) =>
-                o.id === payTarget.id ? { ...o, amountPaid: o.amountPaid + amount } : o
-            )
+    const loadApartmentPayments = useCallback(async () => {
+        if (!apartmentId) return;
+        setLoading(true);
+        try {
+            setApartmentPayments(await getPayments({ apartmentId }));
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được công nợ của căn hộ'));
+        } finally {
+            setLoading(false);
+        }
+    }, [apartmentId, message]);
+
+    useEffect(() => {
+        loadCampaignPayments();
+    }, [loadCampaignPayments]);
+
+    useEffect(() => {
+        loadApartmentPayments();
+    }, [loadApartmentPayments]);
+
+    const filteredCampaignPayments = useMemo(() => {
+        const q = codeSearch.trim().toLowerCase();
+        return campaignPayments
+            .filter((p) => !q || p.apartmentCode.toLowerCase().includes(q))
+            .sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode));
+    }, [campaignPayments, codeSearch]);
+
+    const handleSubmit = async (values) => {
+        const saved = await recordPayment(values);
+        message.success(
+            `Đã ghi nhận ${formatCurrency(values.amountPaid)} cho căn ${saved.apartmentCode}` +
+                (saved.status === 'NOP_MOT_PHAN' ? `, còn thiếu ${formatCurrency(remainingOf(saved))}` : '')
         );
-
-        const newTx = {
-            id: String(Date.now()),
-            receiptNo: `PT-${dayjs().format('YYYYMM')}-${String(transactions.length + 1).padStart(3, '0')}`,
-            apartment: payTarget.apartment,
-            owner: payTarget.owner,
-            feeName: payTarget.feeName,
-            amount,
-            paidAt: values.paidAt.format('YYYY-MM-DD'),
-            method: values.method,
-            collector: values.collector,
-            note: values.note || '',
-            status: 'ACTIVE',
-            cancelReason: '',
-        };
-        setTransactions((prev) => [newTx, ...prev]);
-        message.success(`Đã ghi nhận phiếu thu ${newTx.receiptNo}`);
-        setPayTarget(null);
+        setModal(null);
+        loadCampaignPayments();
+        loadApartmentPayments();
     };
 
-    const handlePrintReceipt = (tx) => {
-        const content = [
-            'PHIẾU THU TIỀN - CHUNG CƯ BLUEMOON',
-            `Số phiếu: ${tx.receiptNo}`,
-            `Ngày nộp: ${tx.paidAt}`,
-            `Căn hộ: ${tx.apartment} - Chủ hộ: ${tx.owner}`,
-            `Khoản thu: ${tx.feeName}`,
-            `Số tiền: ${formatCurrency(tx.amount)}`,
-            `Hình thức: ${tx.method}`,
-            `Người thu: ${tx.collector}`,
-            `Ghi chú: ${tx.note || '-'}`,
-        ].join('\n');
-
-        const blob = new Blob(['\uFEFF' + content], { type: 'text/plain;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.setAttribute('download', `${tx.receiptNo}.txt`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        message.success(`Đã xuất phiếu thu ${tx.receiptNo}`);
-    };
-
-    const handleCancelReceipt = (values) => {
-        setTransactions((prev) =>
-            prev.map((tx) =>
-                tx.id === cancelTarget.id
-                    ? { ...tx, status: 'CANCELLED', cancelReason: values.reason }
-                    : tx
-            )
+    const payButton = (p, c) => {
+        if (!c) return null;
+        const voluntary = c.feeCategory === 'TU_NGUYEN';
+        if (!voluntary && p.status === 'DA_NOP') return null;
+        return (
+            <Button
+                type={voluntary ? 'default' : 'primary'}
+                size="small"
+                icon={voluntary ? <HeartOutlined /> : <DollarOutlined />}
+                onClick={() => setModal({ campaign: c, payment: p })}
+            >
+                {voluntary ? 'Đóng góp thêm' : 'Thu phí'}
+            </Button>
         );
-        message.success(`Đã hủy phiếu thu ${cancelTarget.receiptNo}`);
-        cancelForm.resetFields();
-        setCancelTarget(null);
     };
 
-    const filteredDebts = useMemo(() => {
-        return DEBT_LIST.filter((d) => d.debtMonths >= debtMonthsFilter);
-    }, [debtMonthsFilter]);
+    const moneyColumns = (voluntary) => [
+        ...(voluntary ? [] : [{ title: 'Phải nộp', dataIndex: 'amountDue', width: 130, align: 'right', render: formatCurrency }]),
+        { title: voluntary ? 'Đã đóng góp' : 'Đã nộp', dataIndex: 'amountPaid', width: 130, align: 'right', render: formatCurrency },
+        ...(voluntary
+            ? []
+            : [
+                  {
+                      title: 'Còn thiếu',
+                      key: 'remaining',
+                      width: 130,
+                      align: 'right',
+                      render: (_, p) => {
+                          const rem = remainingOf(p);
+                          return <Typography.Text type={rem > 0 ? 'danger' : 'success'}>{formatCurrency(rem)}</Typography.Text>;
+                      },
+                  },
+              ]),
+    ];
+
+    // ---------- Tab theo đợt thu ----------
+
+    const totalDue = sumBy(campaignPayments, 'amountDue');
+    const totalPaid = sumBy(campaignPayments, 'amountPaid');
+    const doneCount = campaignPayments.filter((p) => p.status === 'DA_NOP').length;
+
+    const campaignTab = (
+        <>
+            <Space wrap style={{ marginBottom: 16 }}>
+                <Select
+                    value={campaignId}
+                    onChange={(id) => {
+                        setCampaignId(id);
+                        setStatus(undefined);
+                    }}
+                    showSearch={{ optionFilterProp: 'label' }}
+                    placeholder="Chọn đợt thu"
+                    style={{ width: 340 }}
+                    options={campaigns.map((c) => ({ value: c.id, label: `${c.title} (${periodOf(c)})` }))}
+                />
+                {!isVoluntary && (
+                    <Select
+                        placeholder="Trạng thái"
+                        allowClear
+                        value={status}
+                        onChange={setStatus}
+                        options={toOptions(PAYMENT_STATUS)}
+                        style={{ width: 160 }}
+                    />
+                )}
+                <Input
+                    placeholder="Tìm mã căn..."
+                    prefix={<SearchOutlined />}
+                    allowClear
+                    value={codeSearch}
+                    onChange={(e) => setCodeSearch(e.target.value)}
+                    style={{ width: 180 }}
+                />
+                <Button icon={<ReloadOutlined />} onClick={loadCampaignPayments} />
+                {isVoluntary && (
+                    <Button type="primary" icon={<HeartOutlined />} onClick={() => setModal({ campaign, payment: null })}>
+                        Ghi nhận đóng góp
+                    </Button>
+                )}
+            </Space>
+
+            {campaign && (
+                <Row gutter={16} style={{ marginBottom: 16 }}>
+                    <Col xs={24} sm={6}>
+                        <Card size="small">
+                            <Statistic title="Nhóm phí" valueRender={() => <EnumTag map={FEE_CATEGORY} value={campaign.feeCategory} />} />
+                        </Card>
+                    </Col>
+                    {!isVoluntary && (
+                        <Col xs={24} sm={6}>
+                            <Card size="small">
+                                <Statistic title="Tổng phải thu" value={totalDue} formatter={formatCurrency} />
+                            </Card>
+                        </Col>
+                    )}
+                    <Col xs={24} sm={6}>
+                        <Card size="small">
+                            <Statistic
+                                title={isVoluntary ? 'Tổng đóng góp' : 'Đã thu'}
+                                value={totalPaid}
+                                formatter={formatCurrency}
+                                styles={{ content: { color: '#3f8600' } }}
+                            />
+                        </Card>
+                    </Col>
+                    <Col xs={24} sm={6}>
+                        <Card size="small">
+                            {isVoluntary ? (
+                                <Statistic title="Số hộ đã đóng góp" value={campaignPayments.length} />
+                            ) : (
+                                <Statistic title="Căn đã nộp đủ" value={doneCount} suffix={`/ ${campaignPayments.length}`} />
+                            )}
+                        </Card>
+                    </Col>
+                </Row>
+            )}
+            {status && (
+                <Typography.Paragraph type="secondary">Số liệu tổng đang tính theo bộ lọc trạng thái.</Typography.Paragraph>
+            )}
+
+            <Table
+                rowKey="id"
+                loading={loading}
+                dataSource={filteredCampaignPayments}
+                pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                scroll={{ x: 1000 }}
+                locale={{
+                    emptyText: (
+                        <Empty
+                            description={
+                                isVoluntary
+                                    ? 'Chưa có hộ nào đóng góp'
+                                    : 'Chưa có công nợ. Sinh công nợ cho đợt này ở trang Đợt thu.'
+                            }
+                        />
+                    ),
+                }}
+                columns={[
+                    { title: 'Căn hộ', dataIndex: 'apartmentCode', width: 100, render: (v) => <Typography.Text strong>{v}</Typography.Text> },
+                    ...moneyColumns(isVoluntary),
+                    { title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
+                    lastPaymentColumn,
+                    noteColumn,
+                    { title: 'Thao tác', key: 'action', width: 140, fixed: 'right', render: (_, p) => payButton(p, campaign) },
+                ]}
+            />
+        </>
+    );
+
+    // ---------- Tab theo căn hộ ----------
+
+    const apartmentDebt = apartmentPayments
+        .filter((p) => campaignById.get(p.campaignId)?.feeCategory !== 'TU_NGUYEN')
+        .reduce((sum, p) => sum + remainingOf(p), 0);
+
+    const apartmentTab = (
+        <>
+            <Space wrap style={{ marginBottom: 16 }}>
+                <Typography.Text>Căn hộ:</Typography.Text>
+                <ApartmentSelect apartments={apartments} value={apartmentId} onChange={setApartmentId} style={{ width: 280 }} />
+                {apartmentId && (
+                    <Typography.Text>
+                        Tổng còn nợ:{' '}
+                        <Typography.Text strong type={apartmentDebt > 0 ? 'danger' : 'success'}>
+                            {formatCurrency(apartmentDebt)}
+                        </Typography.Text>
+                    </Typography.Text>
+                )}
+            </Space>
+            {apartmentId ? (
+                <Table
+                    rowKey="id"
+                    loading={loading}
+                    dataSource={[...apartmentPayments].sort(
+                        (a, b) => byNewest(campaignById.get(a.campaignId) ?? a, campaignById.get(b.campaignId) ?? b)
+                    )}
+                    pagination={{ pageSize: 10, hideOnSinglePage: true }}
+                    scroll={{ x: 1000 }}
+                    locale={{ emptyText: 'Căn hộ chưa có khoản thu nào' }}
+                    columns={[
+                        {
+                            title: 'Đợt thu',
+                            dataIndex: 'campaignTitle',
+                            render: (title, p) => {
+                                const c = campaignById.get(p.campaignId);
+                                return (
+                                    <div>
+                                        <Typography.Text strong>{title}</Typography.Text>
+                                        {c && (
+                                            <div>
+                                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                                    Kỳ {periodOf(c)} · {FEE_CATEGORY[c.feeCategory]?.label}
+                                                </Typography.Text>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            },
+                        },
+                        ...moneyColumns(false),
+                        { title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
+                        lastPaymentColumn,
+                        {
+                            title: 'Thao tác',
+                            key: 'action',
+                            width: 140,
+                            fixed: 'right',
+                            render: (_, p) => payButton(p, campaignById.get(p.campaignId)),
+                        },
+                    ]}
+                />
+            ) : (
+                <Empty description="Chọn căn hộ để xem các khoản phải nộp" />
+            )}
+        </>
+    );
 
     return (
         <>
-            <PageHeader title="Thu phí & Công nợ" />
-
+            <PageHeader title="Thu phí & Đóng góp" />
             <Card>
                 <Tabs
                     items={[
-                        {
-                            key: 'collect',
-                            label: 'Ghi nhận thu phí',
-                            children: (
-                                <>
-                                    <Space wrap style={{ marginBottom: 16 }}>
-                                        <Select
-                                            value={selectedCampaign}
-                                            onChange={setSelectedCampaign}
-                                            style={{ width: 320 }}
-                                            options={CAMPAIGNS.map((c) => ({ value: c.id, label: c.name }))}
-                                        />
-                                        <Input
-                                            placeholder="Tìm số căn hoặc tên chủ hộ..."
-                                            prefix={<SearchOutlined />}
-                                            allowClear
-                                            value={apartmentSearch}
-                                            onChange={(e) => setApartmentSearch(e.target.value)}
-                                            style={{ width: 220 }}
-                                        />
-                                        <Select
-                                            value={selectedApartment}
-                                            onChange={setSelectedApartment}
-                                            style={{ width: 240 }}
-                                            options={apartmentOptions}
-                                            placeholder="Chọn căn hộ"
-                                        />
-                                    </Space>
-
-                                    <Row gutter={16} style={{ marginBottom: 16 }}>
-                                        <Col xs={24} sm={8}>
-                                            <Card size="small">
-                                                <Statistic
-                                                    title="Tổng phải nộp"
-                                                    value={summary.due}
-                                                    formatter={(v) => formatCurrency(v)}
-                                                />
-                                            </Card>
-                                        </Col>
-                                        <Col xs={24} sm={8}>
-                                            <Card size="small">
-                                                <Statistic
-                                                    title="Đã nộp"
-                                                    value={summary.paid}
-                                                    formatter={(v) => formatCurrency(v)}
-                                                    valueStyle={{ color: '#3f8600' }}
-                                                />
-                                            </Card>
-                                        </Col>
-                                        <Col xs={24} sm={8}>
-                                            <Card size="small">
-                                                <Statistic
-                                                    title="Còn nợ"
-                                                    value={summary.remaining}
-                                                    formatter={(v) => formatCurrency(v)}
-                                                    valueStyle={{ color: '#cf1322' }}
-                                                />
-                                            </Card>
-                                        </Col>
-                                    </Row>
-
-                                    <Table
-                                        rowKey="id"
-                                        dataSource={currentObligations}
-                                        pagination={false}
-                                        columns={[
-                                            {
-                                                title: 'Khoản thu',
-                                                dataIndex: 'feeName',
-                                                key: 'feeName',
-                                                render: (text, r) => (
-                                                    <Space>
-                                                        <span>{text}</span>
-                                                        {r.isVoluntary && <Tag color="cyan">Tự nguyện</Tag>}
-                                                    </Space>
-                                                ),
-                                            },
-                                            {
-                                                title: 'Phải nộp',
-                                                dataIndex: 'amountDue',
-                                                key: 'amountDue',
-                                                align: 'right',
-                                                render: (v, r) => (r.isVoluntary ? 'Tùy tâm' : formatCurrency(v)),
-                                            },
-                                            {
-                                                title: 'Đã nộp',
-                                                dataIndex: 'amountPaid',
-                                                key: 'amountPaid',
-                                                align: 'right',
-                                                render: (v) => formatCurrency(v),
-                                            },
-                                            {
-                                                title: 'Còn nợ',
-                                                key: 'remaining',
-                                                align: 'right',
-                                                render: (_, r) => {
-                                                    if (r.isVoluntary) return '-';
-                                                    const rem = Math.max(r.amountDue - r.amountPaid, 0);
-                                                    return (
-                                                        <Typography.Text type={rem > 0 ? 'danger' : 'success'}>
-                                                            {formatCurrency(rem)}
-                                                        </Typography.Text>
-                                                    );
-                                                },
-                                            },
-                                            {
-                                                title: 'Thao tác',
-                                                key: 'action',
-                                                width: 150,
-                                                render: (_, r) => {
-                                                    const done = !r.isVoluntary && r.amountPaid >= r.amountDue;
-                                                    return done ? (
-                                                        <Tag icon={<CheckCircleOutlined />} color="green">
-                                                            Đã đủ
-                                                        </Tag>
-                                                    ) : (
-                                                        <Button
-                                                            type="primary"
-                                                            size="small"
-                                                            icon={<DollarOutlined />}
-                                                            onClick={() => openPayModal(r)}
-                                                        >
-                                                            Ghi nhận thu
-                                                        </Button>
-                                                    );
-                                                },
-                                            },
-                                        ]}
-                                    />
-                                </>
-                            ),
-                        },
-                        {
-                            key: 'history',
-                            label: `Lịch sử giao dịch (${transactions.length})`,
-                            children: (
-                                <Table
-                                    rowKey="id"
-                                    dataSource={transactions}
-                                    pagination={{ pageSize: 8 }}
-                                    columns={[
-                                        { title: 'Số phiếu', dataIndex: 'receiptNo', key: 'receiptNo' },
-                                        { title: 'Căn hộ', dataIndex: 'apartment', key: 'apartment' },
-                                        { title: 'Khoản thu', dataIndex: 'feeName', key: 'feeName' },
-                                        {
-                                            title: 'Số tiền',
-                                            dataIndex: 'amount',
-                                            key: 'amount',
-                                            align: 'right',
-                                            render: (v) => formatCurrency(v),
-                                        },
-                                        { title: 'Ngày nộp', dataIndex: 'paidAt', key: 'paidAt' },
-                                        { title: 'Hình thức', dataIndex: 'method', key: 'method' },
-                                        {
-                                            title: 'Trạng thái',
-                                            dataIndex: 'status',
-                                            key: 'status',
-                                            render: (s, r) =>
-                                                s === 'ACTIVE' ? (
-                                                    <Tag color="green">Hợp lệ</Tag>
-                                                ) : (
-                                                    <Tag color="red" title={r.cancelReason}>
-                                                        Đã hủy
-                                                    </Tag>
-                                                ),
-                                        },
-                                        {
-                                            title: 'Thao tác',
-                                            key: 'actions',
-                                            render: (_, r) => (
-                                                <Space size="small">
-                                                    <Button
-                                                        type="text"
-                                                        icon={<PrinterOutlined />}
-                                                        title="In phiếu thu"
-                                                        onClick={() => handlePrintReceipt(r)}
-                                                    />
-                                                    {r.status === 'ACTIVE' && (
-                                                        <Button
-                                                            type="text"
-                                                            danger
-                                                            icon={<DeleteOutlined />}
-                                                            title="Hủy phiếu"
-                                                            onClick={() => setCancelTarget(r)}
-                                                        />
-                                                    )}
-                                                </Space>
-                                            ),
-                                        },
-                                    ]}
-                                />
-                            ),
-                        },
-                        {
-                            key: 'debt',
-                            label: `Công nợ (${filteredDebts.length})`,
-                            children: (
-                                <>
-                                    <Space style={{ marginBottom: 16 }}>
-                                        <Typography.Text>Lọc theo số tháng nợ:</Typography.Text>
-                                        <Select
-                                            value={debtMonthsFilter}
-                                            onChange={setDebtMonthsFilter}
-                                            style={{ width: 160 }}
-                                            options={[
-                                                { value: 0, label: 'Tất cả hộ nợ' },
-                                                { value: 1, label: 'Từ 1 tháng trở lên' },
-                                                { value: 2, label: 'Từ 2 tháng trở lên' },
-                                                { value: 3, label: 'Từ 3 tháng trở lên' },
-                                            ]}
-                                        />
-                                    </Space>
-                                    <Table
-                                        dataSource={filteredDebts}
-                                        pagination={false}
-                                        columns={[
-                                            { title: 'Căn hộ', dataIndex: 'apartment', key: 'apartment' },
-                                            { title: 'Chủ hộ', dataIndex: 'owner', key: 'owner' },
-                                            {
-                                                title: 'Tổng tiền nợ',
-                                                dataIndex: 'totalDebt',
-                                                key: 'totalDebt',
-                                                align: 'right',
-                                                render: (v) => (
-                                                    <Typography.Text type="danger">
-                                                        {formatCurrency(v)}
-                                                    </Typography.Text>
-                                                ),
-                                            },
-                                            {
-                                                title: 'Số tháng nợ',
-                                                dataIndex: 'debtMonths',
-                                                key: 'debtMonths',
-                                                render: (m) => (
-                                                    <Tag color={m >= 3 ? 'red' : 'orange'}>{m} tháng</Tag>
-                                                ),
-                                            },
-                                        ]}
-                                    />
-                                </>
-                            ),
-                        },
+                        { key: 'campaign', label: 'Theo đợt thu', children: campaignTab },
+                        { key: 'apartment', label: 'Theo căn hộ', children: apartmentTab },
                     ]}
                 />
             </Card>
 
-            {/* Modal Ghi nhận thanh toán */}
-            <Modal
-                title={`Ghi nhận thanh toán — ${payTarget?.feeName || ''}`}
-                open={Boolean(payTarget)}
-                onCancel={() => setPayTarget(null)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={payForm} layout="vertical" onFinish={handleRecordPayment}>
-                    <Form.Item
-                        name="amount"
-                        label={
-                            payTarget?.isVoluntary
-                                ? 'Số tiền đóng góp (tự do, để trống nếu không đóng)'
-                                : 'Số tiền nộp (hỗ trợ nộp một phần)'
-                        }
-                    >
-                        <InputNumber
-                            min={0}
-                            step={10000}
-                            style={{ width: '100%' }}
-                            placeholder="Nhập số tiền (VNĐ)"
-                            formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                            parser={(v) => v?.replace(/\$\s?|(,*)/g, '')}
-                        />
-                    </Form.Item>
-                    <Space style={{ width: '100%' }} size={12}>
-                        <Form.Item
-                            name="paidAt"
-                            label="Ngày nộp"
-                            rules={[{ required: true, message: 'Chọn ngày nộp' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker format="YYYY-MM-DD" style={{ width: '100%' }} />
-                        </Form.Item>
-                        <Form.Item
-                            name="method"
-                            label="Hình thức"
-                            rules={[{ required: true, message: 'Chọn hình thức' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <Select
-                                options={[
-                                    { value: 'Tiền mặt', label: 'Tiền mặt' },
-                                    { value: 'Chuyển khoản', label: 'Chuyển khoản' },
-                                ]}
-                            />
-                        </Form.Item>
-                    </Space>
-                    <Form.Item
-                        name="collector"
-                        label="Người thu"
-                        rules={[{ required: true, whitespace: true, message: 'Nhập tên người thu' }]}
-                    >
-                        <Input />
-                    </Form.Item>
-                    <Form.Item name="note" label="Ghi chú">
-                        <Input.TextArea rows={2} placeholder="Ghi chú thêm..." />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setPayTarget(null)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            Xác nhận thu tiền
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
-
-            {/* Modal Hủy phiếu thu */}
-            <Modal
-                title={`Hủy phiếu thu ${cancelTarget?.receiptNo || ''}`}
-                open={Boolean(cancelTarget)}
-                onCancel={() => setCancelTarget(null)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={cancelForm} layout="vertical" onFinish={handleCancelReceipt}>
-                    <Form.Item
-                        name="reason"
-                        label="Lý do hủy phiếu"
-                        rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập lý do hủy' }]}
-                    >
-                        <Input.TextArea rows={3} placeholder="Nhập lý do hủy / điều chỉnh phiếu thu..." />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setCancelTarget(null)}>Đóng</Button>
-                        <Button type="primary" danger htmlType="submit">
-                            Xác nhận hủy phiếu
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
+            <PaymentFormModal
+                open={Boolean(modal)}
+                campaign={modal?.campaign}
+                payment={modal?.payment}
+                apartments={apartments}
+                onCancel={() => setModal(null)}
+                onSubmit={handleSubmit}
+            />
         </>
     );
 }

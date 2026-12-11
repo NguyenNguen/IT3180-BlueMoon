@@ -22,7 +22,8 @@ const cleanParams = (params = {}) =>
 
 // ---------- Mock: giữ dữ liệu trong bộ nhớ, mất khi tải lại trang ----------
 
-const store = {
+/** Dùng chung với paymentApi (mock) để công nợ sinh ở đây hiện ở trang Thu phí. */
+export const feeMockStore = {
     feeTypes: structuredClone(mockFeeTypes),
     campaigns: structuredClone(mockFeeCampaigns),
     payments: structuredClone(mockPayments),
@@ -31,13 +32,13 @@ const nextId = (list) => Math.max(0, ...list.map((i) => i.id)) + 1;
 const normalizeName = (name) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
 function mockSaveFeeType(id, request) {
-    const duplicate = store.feeTypes.some((f) => f.id !== id && normalizeName(f.name) === normalizeName(request.name));
+    const duplicate = feeMockStore.feeTypes.some((f) => f.id !== id && normalizeName(f.name) === normalizeName(request.name));
     if (duplicate) return mockError(400, 'Tên loại phí đã tồn tại');
     if (request.category === 'GUI_XE' && !id && !request.parkingVehicleType) {
         return mockError(400, 'Loại phí gửi xe phải chọn loại xe', { parkingVehicleType: 'Vui lòng chọn loại xe' });
     }
-    const current = store.feeTypes.find((f) => f.id === id);
-    const linked = id && store.campaigns.some((c) => c.feeTypeId === id);
+    const current = feeMockStore.feeTypes.find((f) => f.id === id);
+    const linked = id && feeMockStore.campaigns.some((c) => c.feeTypeId === id);
     if (linked && current.category !== request.category) {
         return mockError(409, 'Loại phí đã có đợt thu, không thể đổi nhóm phí');
     }
@@ -48,15 +49,15 @@ function mockSaveFeeType(id, request) {
         parkingVehicleType:
             request.category !== 'GUI_XE' ? null : request.parkingVehicleType ?? current?.parkingVehicleType ?? null,
         isActive: request.isActive ?? current?.isActive ?? true,
-        id: id ?? nextId(store.feeTypes),
+        id: id ?? nextId(feeMockStore.feeTypes),
     };
-    store.feeTypes = id ? store.feeTypes.map((f) => (f.id === id ? feeType : f)) : [...store.feeTypes, feeType];
+    feeMockStore.feeTypes = id ? feeMockStore.feeTypes.map((f) => (f.id === id ? feeType : f)) : [...feeMockStore.feeTypes, feeType];
     return mockDelay(feeType);
 }
 
 function mockSaveCampaign(id, request) {
-    const feeType = store.feeTypes.find((f) => f.id === request.feeTypeId);
-    const current = store.campaigns.find((c) => c.id === id);
+    const feeType = feeMockStore.feeTypes.find((f) => f.id === request.feeTypeId);
+    const current = feeMockStore.campaigns.find((c) => c.id === id);
     if (!feeType) return mockError(404, 'Không tìm thấy loại phí');
     if (current && current.feeTypeId !== request.feeTypeId) return mockError(400, 'Không được đổi loại phí của đợt thu');
     if (!current && !feeType.isActive) return mockError(400, 'Loại phí đã ngừng áp dụng');
@@ -66,7 +67,7 @@ function mockSaveCampaign(id, request) {
     const user = mockUsers.find((u) => u.username === getCurrentUser()?.username) ?? mockUsers[0];
     const campaign = {
         ...(current ?? {
-            id: nextId(store.campaigns),
+            id: nextId(feeMockStore.campaigns),
             unitPrice: feeType.unitPrice,
             createdById: user.id,
             createdByName: user.fullName,
@@ -78,26 +79,26 @@ function mockSaveCampaign(id, request) {
         feeCategory: feeType.category,
         parkingVehicleType: feeType.parkingVehicleType,
     };
-    store.campaigns = current ? store.campaigns.map((c) => (c.id === id ? campaign : c)) : [...store.campaigns, campaign];
+    feeMockStore.campaigns = current ? feeMockStore.campaigns.map((c) => (c.id === id ? campaign : c)) : [...feeMockStore.campaigns, campaign];
     return mockDelay(campaign);
 }
 
 function mockGeneratePayments(id) {
-    const campaign = store.campaigns.find((c) => c.id === id);
+    const campaign = feeMockStore.campaigns.find((c) => c.id === id);
     if (campaign.feeCategory === 'TU_NGUYEN') return mockError(400, 'Đợt thu tự nguyện không sinh công nợ');
     let generated = 0;
     let skipped = 0;
     mockApartments
         .filter((a) => a.status === 'OCCUPIED')
         .forEach((apt) => {
-            if (store.payments.some((p) => p.campaignId === id && p.apartmentId === apt.id)) {
+            if (feeMockStore.payments.some((p) => p.campaignId === id && p.apartmentId === apt.id)) {
                 skipped += 1;
                 return;
             }
             // Mock không có dữ liệu xe: coi mỗi căn có 1 xe đúng loại.
             const amountDue = campaign.feeCategory === 'BAT_BUOC' ? Math.round(apt.areaM2 * campaign.unitPrice) : campaign.unitPrice;
-            store.payments.push({
-                id: nextId(store.payments), apartmentId: apt.id, apartmentCode: apt.apartmentCode,
+            feeMockStore.payments.push({
+                id: nextId(feeMockStore.payments), apartmentId: apt.id, apartmentCode: apt.apartmentCode,
                 campaignId: id, campaignTitle: campaign.title, amountDue, amountPaid: 0, status: 'CHUA_NOP',
                 paymentDate: null, payerName: null, note: null,
             });
@@ -111,7 +112,7 @@ function mockGeneratePayments(id) {
 export function getFeeTypes(params) {
     if (!USE_MOCK) return axiosClient.get('/fee-types', { params: cleanParams(params) });
     const { category, activeOnly } = params ?? {};
-    return mockDelay(store.feeTypes.filter((f) => (!category || f.category === category) && (!activeOnly || f.isActive)));
+    return mockDelay(feeMockStore.feeTypes.filter((f) => (!category || f.category === category) && (!activeOnly || f.isActive)));
 }
 
 export function createFeeType(data) {
@@ -124,7 +125,7 @@ export function updateFeeType(id, data) {
 
 export function deactivateFeeType(id) {
     if (!USE_MOCK) return axiosClient.delete(`/fee-types/${id}`);
-    store.feeTypes = store.feeTypes.map((f) => (f.id === id ? { ...f, isActive: false } : f));
+    feeMockStore.feeTypes = feeMockStore.feeTypes.map((f) => (f.id === id ? { ...f, isActive: false } : f));
     return mockDelay(null);
 }
 
@@ -134,7 +135,7 @@ export function getFeeCampaigns(params) {
     if (!USE_MOCK) return axiosClient.get('/fee-campaigns', { params: cleanParams(params) });
     const { year, month, feeTypeId } = params ?? {};
     return mockDelay(
-        store.campaigns.filter(
+        feeMockStore.campaigns.filter(
             (c) => (!year || c.billingYear === year) && (!month || c.billingMonth === month) && (!feeTypeId || c.feeTypeId === feeTypeId)
         )
     );
@@ -150,8 +151,8 @@ export function updateFeeCampaign(id, data) {
 
 export function deleteFeeCampaign(id) {
     if (!USE_MOCK) return axiosClient.delete(`/fee-campaigns/${id}`);
-    if (store.payments.some((p) => p.campaignId === id)) return mockError(400, 'Đợt thu đã có công nợ, không thể xoá');
-    store.campaigns = store.campaigns.filter((c) => c.id !== id);
+    if (feeMockStore.payments.some((p) => p.campaignId === id)) return mockError(400, 'Đợt thu đã có công nợ, không thể xoá');
+    feeMockStore.campaigns = feeMockStore.campaigns.filter((c) => c.id !== id);
     return mockDelay(null);
 }
 
@@ -161,5 +162,5 @@ export function generatePayments(id) {
 
 export function getCampaignPayments(campaignId) {
     if (!USE_MOCK) return axiosClient.get('/payments', { params: { campaignId } });
-    return mockDelay(store.payments.filter((p) => p.campaignId === campaignId));
+    return mockDelay(feeMockStore.payments.filter((p) => p.campaignId === campaignId));
 }
