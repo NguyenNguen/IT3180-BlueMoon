@@ -22,6 +22,6 @@ export const MENU_ITEMS = [
     { path: '/fee-campaigns', label: 'Đợt thu', icon: <FileTextOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
     { path: '/payments', label: 'Thu phí', icon: <DollarOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
     { path: '/vehicles', label: 'Gửi xe', icon: <CarOutlined /> },
-    { path: '/utility-bills', label: 'Điện, nước, internet', icon: <ThunderboltOutlined />, roles: ['ADMIN', 'ACCOUNTANT'] },
+    { path: '/utility-bills', label: 'Điện, nước, internet', icon: <ThunderboltOutlined />, roles: ['ADMIN', 'MANAGER', 'ACCOUNTANT'] },
     { path: '/users', label: 'Tài khoản', icon: <UserOutlined /> },
 ];
