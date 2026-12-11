@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import MainLayout from '../components/MainLayout';
 import ApartmentsPage from '../pages/ApartmentsPage';
-import ComingSoonPage from '../pages/ComingSoonPage';
 import DashboardPage from '../pages/DashboardPage';
 import ErrorPage from '../pages/ErrorPage';
 import FeeCampaignsPage from '../pages/FeeCampaignsPage';
@@ -17,8 +16,7 @@ import ProtectedRoute from './ProtectedRoute';
 /**
  * Khai báo toàn bộ đường dẫn của ứng dụng.
  *
- * Quy ước làm việc nhóm: mỗi chức năng đã có sẵn 1 dòng dùng ComingSoonPage.
- * Làm xong trang nào thì CHỈ SỬA DÒNG CỦA TRANG ĐÓ (thay ComingSoonPage bằng trang thật)
+ * Thêm trang mới: khai báo 1 dòng Route ở đây (có thể tạm dùng pages/ComingSoonPage khi chưa làm xong)
  * và thêm import ở trên. Tên menu, icon, quyền truy cập khai báo trong menuConfig.jsx.
  */
 export default function AppRoutes() {

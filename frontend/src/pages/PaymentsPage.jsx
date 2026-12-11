@@ -1,6 +1,7 @@
 import { DollarOutlined, HeartOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons';
 import { App, Button, Card, Col, Empty, Input, Row, Select, Space, Statistic, Table, Tabs, Tooltip, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getErrorMessage } from '../api/axiosClient';
 import { getFeeCampaigns } from '../api/feeApi';
 import { getPayments, recordPayment } from '../api/paymentApi';
@@ -70,6 +71,13 @@ export default function PaymentsPage() {
     const campaign = campaigns.find((c) => c.id === campaignId);
     const isVoluntary = campaign?.feeCategory === 'TU_NGUYEN';
     const campaignById = useMemo(() => new Map(campaigns.map((c) => [c.id, c])), [campaigns]);
+
+    // Mở sẵn đợt thu khi vào từ thông báo đợt sắp hết hạn: /payments?campaignId=
+    const [searchParams] = useSearchParams();
+    const queryCampaignId = Number(searchParams.get('campaignId')) || undefined;
+    useEffect(() => {
+        if (queryCampaignId) setCampaignId(queryCampaignId);
+    }, [queryCampaignId]);
 
     useEffect(() => {
         getFeeCampaigns()
