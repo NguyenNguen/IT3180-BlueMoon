@@ -1,42 +1,23 @@
-import {
-    ApartmentOutlined,
-    LockOutlined,
-    MailOutlined,
-    SettingOutlined,
-    UserOutlined,
-} from '@ant-design/icons';
-import {
-    Alert,
-    Button,
-    Card,
-    Form,
-    Input,
-    Modal,
-    Tabs,
-    Tooltip,
-    Typography,
-    message,
-} from 'antd';
+import { ApartmentOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Card, Form, Input, Tabs, Typography } from 'antd';
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { login } from '../api/authApi';
-import { USE_MOCK, getErrorMessage } from '../api/axiosClient';
+import { login, register } from '../api/authApi';
+import { USE_MOCK, getErrorMessage, getFieldErrors } from '../api/axiosClient';
 import { isAuthenticated } from '../utils/auth';
+import { passwordMaxBytesRule } from '../utils/form';
 
 export default function LoginPage() {
     const navigate = useNavigate();
     const location = useLocation();
+    const { message } = App.useApp();
     const [activeTab, setActiveTab] = useState('login');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [changePwdOpen, setChangePwdOpen] = useState(false);
-    const [changePwdLoading, setChangePwdLoading] = useState(false);
-    const [forgotOpen, setForgotOpen] = useState(false);
+    const [notice, setNotice] = useState('');
 
     const [loginForm] = Form.useForm();
     const [registerForm] = Form.useForm();
-    const [forgotForm] = Form.useForm();
-    const [changePwdForm] = Form.useForm();
 
     // Đã đăng nhập rồi thì không cần vào lại trang này
     if (isAuthenticated()) {
@@ -46,11 +27,13 @@ export default function LoginPage() {
     const handleTabChange = (key) => {
         setActiveTab(key);
         setError('');
+        setNotice('');
     };
 
     const handleLogin = async ({ username, password }) => {
         setLoading(true);
         setError('');
+        setNotice('');
         try {
             await login(username.trim(), password);
             // Quay lại trang người dùng định vào trước khi bị chuyển sang /login
@@ -61,50 +44,30 @@ export default function LoginPage() {
         }
     };
 
-    const handleRegister = async (values) => {
+    /** POST /auth/register: tài khoản mới chờ ADMIN duyệt, chưa đăng nhập được ngay. */
+    const handleRegister = async ({ username, fullName, password }) => {
         setLoading(true);
         setError('');
         try {
-            // Mô phỏng đăng ký tài khoản khi chưa có endpoint đăng ký
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            message.success(`Đăng ký tài khoản "${values.username.trim()}" thành công! Vui lòng đăng nhập.`);
+            const result = await register({ username: username.trim(), fullName: fullName.trim(), password });
             registerForm.resetFields();
+            loginForm.setFieldsValue({ username: result.username, password: undefined });
             setActiveTab('login');
+            setNotice(
+                `Đã gửi đăng ký tài khoản "${result.username}". Bạn đăng nhập được sau khi quản trị viên duyệt và gán vai trò.`
+            );
         } catch (err) {
+            const fieldErrors = getFieldErrors(err);
+            if (fieldErrors.length) registerForm.setFields(fieldErrors);
             setError(getErrorMessage(err, 'Đăng ký thất bại'));
         } finally {
             setLoading(false);
         }
     };
 
-    const handleForgotPassword = async (values) => {
-        setLoading(true);
-        setError('');
-        try {
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            message.success(`Đã đặt lại mật khẩu cho tài khoản "${values.username.trim()}". Vui lòng đăng nhập lại.`);
-            forgotForm.resetFields();
-            setForgotOpen(false);
-        } catch (err) {
-            setError(getErrorMessage(err, 'Không thể đặt lại mật khẩu'));
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleChangePassword = async (values) => {
-        setChangePwdLoading(true);
-        try {
-            await new Promise((resolve) => setTimeout(resolve, 400));
-            message.success(`Đổi mật khẩu cho tài khoản "${values.username.trim()}" thành công!`);
-            changePwdForm.resetFields();
-            setChangePwdOpen(false);
-        } catch (err) {
-            message.error(getErrorMessage(err, 'Đổi mật khẩu thất bại'));
-        } finally {
-            setChangePwdLoading(false);
-        }
-    };
+    // Backend chưa có API quên mật khẩu: quản trị viên hỗ trợ trực tiếp.
+    const handleForgotPassword = () =>
+        message.info('Vui lòng liên hệ quản trị viên chung cư để được hỗ trợ đặt lại mật khẩu.');
 
     const tabItems = [
         {
@@ -131,7 +94,7 @@ export default function LoginPage() {
                             type="link"
                             size="small"
                             style={{ padding: 0 }}
-                            onClick={() => setForgotOpen(true)}
+                            onClick={handleForgotPassword}
                         >
                             Quên mật khẩu?
                         </Button>
@@ -150,7 +113,10 @@ export default function LoginPage() {
                     <Form.Item
                         name="fullName"
                         label="Họ và tên"
-                        rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập họ và tên' }]}
+                        rules={[
+                            { required: true, whitespace: true, message: 'Vui lòng nhập họ và tên' },
+                            { max: 100, message: 'Tối đa 100 ký tự' },
+                        ]}
                     >
                         <Input prefix={<UserOutlined />} placeholder="Nguyễn Văn A" />
                     </Form.Item>
@@ -160,19 +126,10 @@ export default function LoginPage() {
                         rules={[
                             { required: true, whitespace: true, message: 'Vui lòng nhập tên đăng nhập' },
                             { min: 4, message: 'Tên đăng nhập tối thiểu 4 ký tự' },
+                            { max: 50, message: 'Tối đa 50 ký tự' },
                         ]}
                     >
-                        <Input prefix={<UserOutlined />} placeholder="Nhập tên đăng nhập" />
-                    </Form.Item>
-                    <Form.Item
-                        name="email"
-                        label="Email"
-                        rules={[
-                            { required: true, message: 'Vui lòng nhập email' },
-                            { type: 'email', message: 'Email không hợp lệ' },
-                        ]}
-                    >
-                        <Input prefix={<MailOutlined />} placeholder="example@bluemoon.vn" />
+                        <Input prefix={<UserOutlined />} placeholder="Nhập tên đăng nhập" autoComplete="username" />
                     </Form.Item>
                     <Form.Item
                         name="password"
@@ -180,6 +137,7 @@ export default function LoginPage() {
                         rules={[
                             { required: true, message: 'Vui lòng nhập mật khẩu' },
                             { min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' },
+                            passwordMaxBytesRule,
                         ]}
                     >
                         <Input.Password prefix={<LockOutlined />} placeholder="Tối thiểu 6 ký tự" />
@@ -247,17 +205,7 @@ export default function LoginPage() {
             </div>
 
             <div className="login-form-side">
-                <Card style={{ width: 420, maxWidth: '100%', position: 'relative' }}>
-                    <Tooltip title="Đổi mật khẩu">
-                        <Button
-                            type="text"
-                            icon={<SettingOutlined />}
-                            aria-label="Đổi mật khẩu"
-                            onClick={() => setChangePwdOpen(true)}
-                            style={{ position: 'absolute', top: 12, right: 12 }}
-                        />
-                    </Tooltip>
-
+                <Card style={{ width: 420, maxWidth: '100%' }}>
                     <Typography.Title level={3} style={{ textAlign: 'center', marginBottom: 4 }}>
                         BlueMoon
                     </Typography.Title>
@@ -266,6 +214,7 @@ export default function LoginPage() {
                     </Typography.Paragraph>
 
                     {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+                    {notice && <Alert type="success" message={notice} showIcon style={{ marginBottom: 16 }} />}
 
                     <Tabs activeKey={activeTab} onChange={handleTabChange} centered items={tabItems} />
 
@@ -276,147 +225,6 @@ export default function LoginPage() {
                     )}
                 </Card>
             </div>
-
-            <Modal
-                title="Quên mật khẩu"
-                open={forgotOpen}
-                onCancel={() => {
-                    setForgotOpen(false);
-                    forgotForm.resetFields();
-                }}
-                footer={null}
-                destroyOnClose
-            >
-                <Form
-                    form={forgotForm}
-                    layout="vertical"
-                    onFinish={handleForgotPassword}
-                    disabled={loading}
-                >
-                    <Form.Item
-                        name="username"
-                        label="Tên đăng nhập hoặc Email"
-                        rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên đăng nhập hoặc email' }]}
-                    >
-                        <Input prefix={<UserOutlined />} placeholder="Nhập tên đăng nhập / email" />
-                    </Form.Item>
-                    <Form.Item
-                        name="newPassword"
-                        label="Mật khẩu mới"
-                        rules={[
-                            { required: true, message: 'Vui lòng nhập mật khẩu mới' },
-                            { min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' },
-                        ]}
-                    >
-                        <Input.Password prefix={<LockOutlined />} placeholder="Nhập mật khẩu mới" />
-                    </Form.Item>
-                    <Form.Item
-                        name="confirmNewPassword"
-                        label="Xác nhận mật khẩu mới"
-                        dependencies={['newPassword']}
-                        rules={[
-                            { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
-                            ({ getFieldValue }) => ({
-                                validator(_, value) {
-                                    if (!value || getFieldValue('newPassword') === value) {
-                                        return Promise.resolve();
-                                    }
-                                    return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
-                                },
-                            }),
-                        ]}
-                    >
-                        <Input.Password prefix={<LockOutlined />} placeholder="Nhập lại mật khẩu mới" />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button
-                            onClick={() => {
-                                setForgotOpen(false);
-                                forgotForm.resetFields();
-                            }}
-                        >
-                            Hủy
-                        </Button>
-                        <Button type="primary" htmlType="submit" loading={loading}>
-                            Đặt lại mật khẩu
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
-
-            <Modal
-                title="Đổi mật khẩu"
-                open={changePwdOpen}
-                onCancel={() => {
-                    setChangePwdOpen(false);
-                    changePwdForm.resetFields();
-                }}
-                footer={null}
-                destroyOnClose
-            >
-                <Form
-                    form={changePwdForm}
-                    layout="vertical"
-                    onFinish={handleChangePassword}
-                    disabled={changePwdLoading}
-                >
-                    <Form.Item
-                        name="username"
-                        label="Tên đăng nhập"
-                        rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên đăng nhập' }]}
-                    >
-                        <Input prefix={<UserOutlined />} placeholder="Nhập tên đăng nhập" />
-                    </Form.Item>
-                    <Form.Item
-                        name="currentPassword"
-                        label="Mật khẩu hiện tại"
-                        rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
-                    >
-                        <Input.Password prefix={<LockOutlined />} placeholder="Nhập mật khẩu hiện tại" />
-                    </Form.Item>
-                    <Form.Item
-                        name="newPassword"
-                        label="Mật khẩu mới"
-                        rules={[
-                            { required: true, message: 'Vui lòng nhập mật khẩu mới' },
-                            { min: 6, message: 'Mật khẩu tối thiểu 6 ký tự' },
-                        ]}
-                    >
-                        <Input.Password prefix={<LockOutlined />} placeholder="Tối thiểu 6 ký tự" />
-                    </Form.Item>
-                    <Form.Item
-                        name="confirmNewPassword"
-                        label="Xác nhận mật khẩu mới"
-                        dependencies={['newPassword']}
-                        rules={[
-                            { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
-                            ({ getFieldValue }) => ({
-                                validator(_, value) {
-                                    if (!value || getFieldValue('newPassword') === value) {
-                                        return Promise.resolve();
-                                    }
-                                    return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
-                                },
-                            }),
-                        ]}
-                    >
-                        <Input.Password prefix={<LockOutlined />} placeholder="Nhập lại mật khẩu mới" />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button
-                            onClick={() => {
-                                setChangePwdOpen(false);
-                                changePwdForm.resetFields();
-                            }}
-                        >
-                            Hủy
-                        </Button>
-                        <Button type="primary" htmlType="submit" loading={changePwdLoading}>
-                            Xác nhận đổi mật khẩu
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
         </div>
     );
 }

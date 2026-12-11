@@ -1,284 +1,200 @@
-import {
-    KeyOutlined,
-    LockOutlined,
-    PlusOutlined,
-    UnlockOutlined,
-    UserOutlined,
-} from '@ant-design/icons';
-import {
-    Button,
-    Card,
-    Col,
-    Form,
-    Input,
-    Modal,
-    Popconfirm,
-    Row,
-    Select,
-    Space,
-    Table,
-    Tabs,
-    Tag,
-    Typography,
-    message,
-} from 'antd';
-import { useState } from 'react';
+import { CheckOutlined, EditOutlined, KeyOutlined, ReloadOutlined } from '@ant-design/icons';
+import { App, Button, Card, Descriptions, Empty, Space, Table, Tabs, Typography } from 'antd';
+import { useCallback, useEffect, useState } from 'react';
+import { getErrorMessage } from '../api/axiosClient';
+import { approveAccount, changePassword, getPendingAccounts, getProfile, updateProfile } from '../api/authApi';
+import ApproveAccountModal from '../components/ApproveAccountModal';
+import ChangePasswordModal from '../components/ChangePasswordModal';
 import PageHeader from '../components/PageHeader';
-import { mockUsers } from '../api/mockData';
+import ProfileFormModal from '../components/ProfileFormModal';
 import { getCurrentUser, hasRole } from '../utils/auth';
+import { ROLE } from '../utils/enums';
 
-const ROLE_OPTIONS = [
-    { value: 'ADMIN', label: 'Quản trị viên', color: 'red' },
-    { value: 'MANAGER', label: 'Ban quản lý', color: 'blue' },
-    { value: 'ACCOUNTANT', label: 'Kế toán', color: 'green' },
-];
+const PAGE_SIZE = 10;
 
-const INITIAL_ACCOUNTS = mockUsers.map((u) => ({
-    id: String(u.id),
-    username: u.username,
-    fullName: u.fullName,
-    email: u.email,
-    role: u.role,
-    active: u.isActive,
-}));
+/** Hồ sơ người đăng nhập: GET / PATCH /auth/me và đổi mật khẩu. */
+function ProfileTab() {
+    const { message } = App.useApp();
+    const [profile, setProfile] = useState(getCurrentUser());
+    const [loading, setLoading] = useState(false);
+    const [modal, setModal] = useState(null); // 'profile' | 'password' | null
 
-export default function UsersPage() {
-    const currentUser = getCurrentUser();
-    const isAdmin = hasRole(['ADMIN']);
+    useEffect(() => {
+        setLoading(true);
+        getProfile()
+            .then((data) => setProfile((prev) => ({ ...prev, ...data })))
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được hồ sơ')))
+            .finally(() => setLoading(false));
+    }, [message]);
 
-    const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
-    const [createOpen, setCreateOpen] = useState(false);
-
-    const [profileForm] = Form.useForm();
-    const [passwordForm] = Form.useForm();
-    const [createForm] = Form.useForm();
-
-    const handleUpdateProfile = (values) => {
-        message.success(`Đã cập nhật hồ sơ cho ${values.fullName}`);
+    const handleUpdateProfile = async (data) => {
+        const saved = await updateProfile(data);
+        setProfile((prev) => ({ ...prev, ...saved }));
+        message.success('Đã cập nhật thông tin cá nhân');
+        setModal(null);
     };
 
-    const handleChangePassword = () => {
-        message.success('Đã đổi mật khẩu thành công');
-        passwordForm.resetFields();
+    const handleChangePassword = async (data) => {
+        await changePassword(data);
+        message.success('Đã đổi mật khẩu');
+        setModal(null);
     };
 
-    const handleCreateAccount = (values) => {
-        const newAcc = {
-            id: String(Date.now()),
-            username: values.username.trim(),
-            fullName: values.fullName.trim(),
-            email: values.email.trim(),
-            role: values.role,
-            active: true,
-        };
-        setAccounts((prev) => [newAcc, ...prev]);
-        message.success(`Đã tạo tài khoản "${newAcc.username}"`);
-        createForm.resetFields();
-        setCreateOpen(false);
+    const roleLabel = ROLE[profile?.role]?.label;
+
+    return (
+        <>
+            <Descriptions
+                bordered
+                column={1}
+                size="middle"
+                style={{ maxWidth: 640, marginBottom: 16 }}
+                styles={{ label: { width: 180 } }}
+                items={[
+                    { key: 'username', label: 'Tên đăng nhập', children: <Typography.Text strong>{profile?.username}</Typography.Text> },
+                    { key: 'fullName', label: 'Họ và tên', children: profile?.fullName },
+                    { key: 'email', label: 'Email', children: profile?.email || '—' },
+                    { key: 'phone', label: 'Số điện thoại', children: profile?.phone || '—' },
+                    ...(roleLabel ? [{ key: 'role', label: 'Vai trò', children: roleLabel }] : []),
+                ]}
+            />
+            <Space>
+                <Button type="primary" icon={<EditOutlined />} loading={loading} onClick={() => setModal('profile')}>
+                    Sửa thông tin
+                </Button>
+                <Button icon={<KeyOutlined />} onClick={() => setModal('password')}>
+                    Đổi mật khẩu
+                </Button>
+            </Space>
+
+            <ProfileFormModal
+                open={modal === 'profile'}
+                profile={profile}
+                onCancel={() => setModal(null)}
+                onSubmit={handleUpdateProfile}
+            />
+            <ChangePasswordModal open={modal === 'password'} onCancel={() => setModal(null)} onSubmit={handleChangePassword} />
+        </>
+    );
+}
+
+/**
+ * Hàng chờ duyệt (ADMIN): GET /admin/users/pending, duyệt bằng POST /admin/users/{id}/approval.
+ * onForbidden: gọi khi backend trả 403 (người dùng không phải ADMIN) để trang cha ẩn tab.
+ */
+function PendingAccountsTab({ onForbidden, onCountChange }) {
+    const { message } = App.useApp();
+    const [data, setData] = useState({ items: [], totalElements: 0 });
+    const [page, setPage] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [approving, setApproving] = useState(null);
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            const result = await getPendingAccounts({ page, size: PAGE_SIZE });
+            // Trang hiện tại trống (vừa duyệt hết) thì lùi về trang trước
+            if (!result.items.length && page > 0) {
+                setPage(page - 1);
+                return;
+            }
+            setData(result);
+            onCountChange(result.totalElements);
+        } catch (error) {
+            if (error?.response?.status === 403) onForbidden();
+            else message.error(getErrorMessage(error, 'Không tải được danh sách chờ duyệt'));
+        } finally {
+            setLoading(false);
+        }
+    }, [page, message, onForbidden, onCountChange]);
+
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    const handleApprove = async ({ role }) => {
+        await approveAccount(approving.id, role);
+        message.success(`Đã duyệt "${approving.username}" với vai trò ${ROLE[role].label}`);
+        setApproving(null);
+        load();
     };
 
-    const handleToggleLock = (record) => {
-        setAccounts((prev) =>
-            prev.map((a) => (a.id === record.id ? { ...a, active: !a.active } : a))
-        );
-        message.success(
-            record.active
-                ? `Đã khóa tài khoản "${record.username}"`
-                : `Đã mở khóa tài khoản "${record.username}"`
-        );
-    };
-
-    const handleResetPassword = (record) => {
-        message.success(`Đã đặt lại mật khẩu mặc định cho "${record.username}"`);
-    };
-
-    const handleChangeRole = (id, role) => {
-        setAccounts((prev) => prev.map((a) => (a.id === id ? { ...a, role } : a)));
-        message.success('Đã cập nhật phân quyền');
-    };
-
-    const accountColumns = [
-        {
-            title: 'Tên đăng nhập',
-            dataIndex: 'username',
-            key: 'username',
-            render: (text) => <Typography.Text strong>{text}</Typography.Text>,
-        },
-        { title: 'Họ và tên', dataIndex: 'fullName', key: 'fullName' },
-        { title: 'Email', dataIndex: 'email', key: 'email' },
-        {
-            title: 'Vai trò',
-            dataIndex: 'role',
-            key: 'role',
-            render: (role, record) => (
-                <Select
-                    size="small"
-                    value={role}
-                    onChange={(val) => handleChangeRole(record.id, val)}
-                    options={ROLE_OPTIONS}
-                    style={{ width: 140 }}
-                />
-            ),
-        },
-        {
-            title: 'Trạng thái',
-            dataIndex: 'active',
-            key: 'active',
-            render: (active) => (
-                <Tag color={active ? 'green' : 'red'}>{active ? 'Hoạt động' : 'Đã khóa'}</Tag>
-            ),
-        },
+    const columns = [
+        { title: 'Tên đăng nhập', dataIndex: 'username', render: (text) => <Typography.Text strong>{text}</Typography.Text> },
+        { title: 'Họ và tên', dataIndex: 'fullName' },
         {
             title: 'Thao tác',
             key: 'actions',
-            width: 150,
+            width: 120,
             render: (_, record) => (
-                <Space size="small">
-                    <Popconfirm
-                        title={`Đặt lại mật khẩu cho "${record.username}"?`}
-                        onConfirm={() => handleResetPassword(record)}
-                        okText="Đặt lại"
-                        cancelText="Hủy"
-                    >
-                        <Button type="text" icon={<KeyOutlined />} title="Đặt lại mật khẩu" />
-                    </Popconfirm>
-                    <Popconfirm
-                        title={
-                            record.active
-                                ? `Khóa tài khoản "${record.username}"?`
-                                : `Mở khóa tài khoản "${record.username}"?`
-                        }
-                        onConfirm={() => handleToggleLock(record)}
-                        okText="Xác nhận"
-                        cancelText="Hủy"
-                    >
-                        <Button
-                            type="text"
-                            danger={record.active}
-                            icon={record.active ? <LockOutlined /> : <UnlockOutlined />}
-                            title={record.active ? 'Khóa tài khoản' : 'Mở khóa'}
-                        />
-                    </Popconfirm>
-                </Space>
+                <Button type="primary" size="small" icon={<CheckOutlined />} onClick={() => setApproving(record)}>
+                    Duyệt
+                </Button>
             ),
         },
     ];
 
-    const profileTab = (
-        <Row gutter={16}>
-            <Col xs={24} lg={12}>
-                <Card title="Thông tin cá nhân" size="small">
-                    <Form
-                        form={profileForm}
-                        layout="vertical"
-                        initialValues={{
-                            username: currentUser?.username || '',
-                            fullName: currentUser?.fullName || '',
-                            email: currentUser?.email || '',
-                        }}
-                        onFinish={handleUpdateProfile}
-                    >
-                        <Form.Item name="username" label="Tên đăng nhập">
-                            <Input prefix={<UserOutlined />} disabled />
-                        </Form.Item>
-                        <Form.Item
-                            name="fullName"
-                            label="Họ và tên"
-                            rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập họ tên' }]}
-                        >
-                            <Input />
-                        </Form.Item>
-                        <Form.Item
-                            name="email"
-                            label="Email"
-                            rules={[{ type: 'email', message: 'Email không hợp lệ' }]}
-                        >
-                            <Input />
-                        </Form.Item>
-                        <Button type="primary" htmlType="submit">
-                            Lưu thông tin
-                        </Button>
-                    </Form>
-                </Card>
-            </Col>
-
-            <Col xs={24} lg={12}>
-                <Card title="Đổi mật khẩu" size="small">
-                    <Form form={passwordForm} layout="vertical" onFinish={handleChangePassword}>
-                        <Form.Item
-                            name="currentPassword"
-                            label="Mật khẩu hiện tại"
-                            rules={[{ required: true, message: 'Nhập mật khẩu hiện tại' }]}
-                        >
-                            <Input.Password prefix={<LockOutlined />} />
-                        </Form.Item>
-                        <Form.Item
-                            name="newPassword"
-                            label="Mật khẩu mới"
-                            rules={[
-                                { required: true, message: 'Nhập mật khẩu mới' },
-                                { min: 6, message: 'Tối thiểu 6 ký tự' },
-                            ]}
-                        >
-                            <Input.Password prefix={<LockOutlined />} />
-                        </Form.Item>
-                        <Form.Item
-                            name="confirmPassword"
-                            label="Xác nhận mật khẩu mới"
-                            dependencies={['newPassword']}
-                            rules={[
-                                { required: true, message: 'Xác nhận mật khẩu mới' },
-                                ({ getFieldValue }) => ({
-                                    validator(_, value) {
-                                        if (!value || getFieldValue('newPassword') === value) {
-                                            return Promise.resolve();
-                                        }
-                                        return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
-                                    },
-                                }),
-                            ]}
-                        >
-                            <Input.Password prefix={<LockOutlined />} />
-                        </Form.Item>
-                        <Button type="primary" htmlType="submit">
-                            Đổi mật khẩu
-                        </Button>
-                    </Form>
-                </Card>
-            </Col>
-        </Row>
+    return (
+        <>
+            <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
+                <Typography.Text type="secondary">
+                    Tài khoản tự đăng ký chưa đăng nhập được cho tới khi được duyệt và gán vai trò.
+                </Typography.Text>
+                <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
+                    Làm mới
+                </Button>
+            </Space>
+            <Table
+                rowKey="id"
+                loading={loading}
+                dataSource={data.items}
+                columns={columns}
+                locale={{ emptyText: <Empty description="Không có tài khoản nào chờ duyệt" /> }}
+                pagination={{
+                    current: page + 1,
+                    pageSize: PAGE_SIZE,
+                    total: data.totalElements,
+                    onChange: (p) => setPage(p - 1),
+                    hideOnSinglePage: true,
+                }}
+            />
+            <ApproveAccountModal
+                open={Boolean(approving)}
+                account={approving}
+                onCancel={() => setApproving(null)}
+                onSubmit={handleApprove}
+            />
+        </>
     );
+}
+
+/**
+ * Tài khoản (Luồng 1). Mọi vai trò: xem / sửa hồ sơ, đổi mật khẩu. ADMIN: duyệt tài khoản đăng ký.
+ * Backend chưa trả role của người đăng nhập, nên tab duyệt hiện khi chưa rõ role và tự ẩn nếu backend trả 403.
+ */
+export default function UsersPage() {
+    const [canApprove, setCanApprove] = useState(hasRole(['ADMIN']));
+    const [pendingCount, setPendingCount] = useState(null);
+    const hideApproval = useCallback(() => setCanApprove(false), []);
+
+    // Hỏi trước số tài khoản chờ duyệt: vừa hiện số trên tab, vừa biết người dùng có quyền ADMIN không.
+    useEffect(() => {
+        if (!hasRole(['ADMIN'])) return;
+        getPendingAccounts({ page: 0, size: 1 })
+            .then((result) => setPendingCount(result.totalElements))
+            .catch((error) => {
+                if (error?.response?.status === 403) setCanApprove(false);
+            });
+    }, []);
 
     const tabItems = [
-        {
-            key: 'profile',
-            label: 'Hồ sơ cá nhân',
-            children: profileTab,
-        },
-        ...(isAdmin
+        { key: 'profile', label: 'Hồ sơ cá nhân', children: <ProfileTab /> },
+        ...(canApprove
             ? [
                   {
-                      key: 'manage',
-                      label: `Quản lý tài khoản (${accounts.length})`,
-                      children: (
-                          <>
-                              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 16 }}>
-                                  <Button
-                                      type="primary"
-                                      icon={<PlusOutlined />}
-                                      onClick={() => setCreateOpen(true)}
-                                  >
-                                      Tạo tài khoản
-                                  </Button>
-                              </div>
-                              <Table
-                                  rowKey="id"
-                                  dataSource={accounts}
-                                  columns={accountColumns}
-                                  pagination={{ pageSize: 8 }}
-                              />
-                          </>
-                      ),
+                      key: 'pending',
+                      label: pendingCount ? `Chờ duyệt (${pendingCount})` : 'Chờ duyệt',
+                      children: <PendingAccountsTab onForbidden={hideApproval} onCountChange={setPendingCount} />,
                   },
               ]
             : []),
@@ -286,60 +202,10 @@ export default function UsersPage() {
 
     return (
         <>
-            <PageHeader title="Tài khoản & Phân quyền" />
-
+            <PageHeader title="Tài khoản" />
             <Card>
                 <Tabs items={tabItems} />
             </Card>
-
-            <Modal
-                title="Tạo tài khoản mới"
-                open={createOpen}
-                onCancel={() => setCreateOpen(false)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form
-                    form={createForm}
-                    layout="vertical"
-                    initialValues={{ role: 'ACCOUNTANT' }}
-                    onFinish={handleCreateAccount}
-                >
-                    <Form.Item
-                        name="username"
-                        label="Tên đăng nhập"
-                        rules={[{ required: true, whitespace: true, message: 'Nhập tên đăng nhập' }]}
-                    >
-                        <Input prefix={<UserOutlined />} placeholder="VD: ketoan2" />
-                    </Form.Item>
-                    <Form.Item
-                        name="fullName"
-                        label="Họ và tên"
-                        rules={[{ required: true, whitespace: true, message: 'Nhập họ tên' }]}
-                    >
-                        <Input placeholder="Nguyễn Văn B" />
-                    </Form.Item>
-                    <Form.Item
-                        name="email"
-                        label="Email"
-                        rules={[
-                            { required: true, message: 'Nhập email' },
-                            { type: 'email', message: 'Email không hợp lệ' },
-                        ]}
-                    >
-                        <Input placeholder="example@bluemoon.vn" />
-                    </Form.Item>
-                    <Form.Item name="role" label="Vai trò">
-                        <Select options={ROLE_OPTIONS} />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setCreateOpen(false)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            Tạo tài khoản
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
         </>
     );
 }

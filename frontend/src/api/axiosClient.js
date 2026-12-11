@@ -31,15 +31,20 @@ axiosClient.interceptors.request.use((config) => {
 });
 
 /**
+ * Các request mà 401 nghĩa là "sai mật khẩu" chứ không phải phiên hết hạn:
+ * đăng nhập sai, và đổi mật khẩu với mật khẩu hiện tại sai. Form tự báo lỗi, không đăng xuất.
+ */
+const PASSWORD_CHECK_URLS = ['/auth/login', '/auth/me/change-password'];
+
+/**
  * Response interceptor: trả thẳng body (response.data) cho các hàm api,
  * và khi token hết hạn / không hợp lệ (401) thì xoá phiên và quay về trang đăng nhập.
- * Riêng request đăng nhập sai mật khẩu thì không chuyển trang, để LoginPage tự báo lỗi.
  */
 axiosClient.interceptors.response.use(
     (response) => response.data,
     (error) => {
-        const isLoginRequest = error.config?.url?.includes('/auth/login');
-        if (error.response?.status === 401 && !isLoginRequest) {
+        const isPasswordCheck = PASSWORD_CHECK_URLS.some((url) => error.config?.url?.includes(url));
+        if (error.response?.status === 401 && !isPasswordCheck) {
             clearAuth();
             window.location.href = '/login';
         }

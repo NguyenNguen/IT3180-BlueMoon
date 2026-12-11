@@ -8,7 +8,7 @@ export const mockUsers = [
     { id: 1, username: 'admin', fullName: 'Nguyễn Văn An', email: 'admin@bluemoon.vn', phone: '0901000001', role: 'ADMIN', isActive: true },
     { id: 2, username: 'manager1', fullName: 'Trần Thị Bình', email: 'manager@bluemoon.vn', phone: '0901000002', role: 'MANAGER', isActive: true },
     { id: 3, username: 'ketoan1', fullName: 'Lê Hoàng Cường', email: 'ketoan@bluemoon.vn', phone: '0901000003', role: 'ACCOUNTANT', isActive: true },
-    { id: 4, username: 'pending_user', fullName: 'Phạm Minh Duy', email: 'pending@bluemoon.vn', phone: '0901000004', role: 'ACCOUNTANT', isActive: false },
+    { id: 4, username: 'pending_user', fullName: 'Phạm Minh Duy', email: 'pending@bluemoon.vn', phone: '0901000004', role: null, isActive: false },
 ];
 
 export const mockApartments = [
