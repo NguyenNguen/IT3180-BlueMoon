@@ -1,6 +1,7 @@
-import { BellOutlined, LogoutOutlined, UserOutlined } from '@ant-design/icons';
-import { Avatar, Badge, Button, Dropdown, Layout, Space, Tag, Tooltip, Typography, message } from 'antd';
+import { LogoutOutlined, UserOutlined } from '@ant-design/icons';
+import { Avatar, Dropdown, Layout, Space, Tag, Typography } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import DueCampaignsBell from './DueCampaignsBell';
 import { clearAuth, getCurrentUser } from '../utils/auth';
 import { ROLE } from '../utils/enums';
 
@@ -36,16 +37,7 @@ export default function AppHeader() {
             </Typography.Title>
 
             <Space size={16}>
-                <Tooltip title="Thông báo">
-                    <Badge count={3} size="small">
-                        <Button
-                            type="text"
-                            shape="circle"
-                            icon={<BellOutlined style={{ fontSize: 18, color: 'var(--bm-text-secondary)' }} />}
-                            onClick={() => message.info('Bạn có 3 thông báo mới về đợt thu tháng 12')}
-                        />
-                    </Badge>
-                </Tooltip>
+                <DueCampaignsBell />
 
                 <Dropdown
                     menu={{
