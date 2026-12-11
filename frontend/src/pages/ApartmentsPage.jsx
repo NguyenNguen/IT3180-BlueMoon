@@ -1,0 +1,293 @@
+import { DownloadOutlined, EditOutlined, EyeOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
+import { App, Button, Card, Descriptions, Drawer, Input, Space, Table, Tabs, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getErrorMessage } from '../api/axiosClient';
+import {
+    createApartment,
+    getAllApartments,
+    getApartmentEvents,
+    getApartments,
+    getResidents,
+    updateApartment,
+} from '../api/residencyApi';
+import ApartmentFormModal from '../components/ApartmentFormModal';
+import EnumTag from '../components/EnumTag';
+import PageHeader from '../components/PageHeader';
+import ResidencyEventTable from '../components/ResidencyEventTable';
+import { formatDate } from '../utils/format';
+import { APARTMENT_STATUS, APARTMENT_TYPE } from '../utils/enums';
+
+const PAGE_SIZE = 10;
+
+const ownerText = (a) => (a.ownerName ? `${a.ownerName}${a.ownerPhone ? ` (${a.ownerPhone})` : ''}` : 'Chưa có');
+
+/** Xuất các căn đang hiển thị ra file CSV (mở được bằng Excel). */
+function exportCsv(apartments) {
+    const headers = ['Mã căn', 'Tầng', 'Diện tích (m2)', 'Loại căn', 'Trạng thái', 'Chủ căn', 'SĐT chủ căn'];
+    const rows = apartments.map((a) => [
+        a.apartmentCode,
+        a.floor,
+        a.areaM2,
+        APARTMENT_TYPE[a.apartmentType]?.label ?? a.apartmentType,
+        APARTMENT_STATUS[a.status]?.label ?? a.status,
+        a.ownerName ?? '',
+        a.ownerPhone ?? '',
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'danh-sach-can-ho-bluemoon.csv' });
+    link.click();
+    URL.revokeObjectURL(url);
+}
+
+/** Chi tiết căn: thông tin căn, cư dân đang ghi nhận và lịch sử biến động của căn. */
+function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
+    const { message } = App.useApp();
+    const navigate = useNavigate();
+    const [residents, setResidents] = useState({ items: [], totalElements: 0 });
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!apartment) return;
+        setLoading(true);
+        getResidents(apartment.id, { size: 100 })
+            .then(setResidents)
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được danh sách cư dân')))
+            .finally(() => setLoading(false));
+    }, [apartment, message]);
+
+    const residentNames = useMemo(() => new Map(residents.items.map((r) => [r.id, r.fullName])), [residents]);
+    const fetchEvents = useCallback((params) => getApartmentEvents(apartment.id, params), [apartment]);
+
+    return (
+        <Drawer
+            title={`Căn hộ ${apartment?.apartmentCode ?? ''}`}
+            open={Boolean(apartment)}
+            onClose={onClose}
+            size="large"
+            extra={
+                apartment && (
+                    <Space>
+                        <Button icon={<EditOutlined />} onClick={() => onEdit(apartment)}>
+                            Sửa
+                        </Button>
+                        <Button
+                            type="primary"
+                            icon={<TeamOutlined />}
+                            onClick={() => navigate(`/residents?apartmentId=${apartment.id}`)}
+                        >
+                            Quản lý nhân khẩu
+                        </Button>
+                    </Space>
+                )
+            }
+        >
+            {apartment && (
+                <>
+                    <Descriptions
+                        bordered
+                        size="small"
+                        column={2}
+                        style={{ marginBottom: 16 }}
+                        items={[
+                            { key: 'floor', label: 'Tầng', children: apartment.floor },
+                            { key: 'area', label: 'Diện tích', children: `${apartment.areaM2} m²` },
+                            { key: 'type', label: 'Loại căn', children: <EnumTag map={APARTMENT_TYPE} value={apartment.apartmentType} /> },
+                            { key: 'status', label: 'Trạng thái', children: <EnumTag map={APARTMENT_STATUS} value={apartment.status} /> },
+                            { key: 'owner', label: 'Chủ căn', span: 2, children: ownerText(apartment) },
+                        ]}
+                    />
+                    <Tabs
+                        items={[
+                            {
+                                key: 'residents',
+                                label: `Cư dân (${residents.totalElements})`,
+                                children: (
+                                    <Table
+                                        rowKey="id"
+                                        size="small"
+                                        loading={loading}
+                                        dataSource={residents.items}
+                                        pagination={false}
+                                        locale={{ emptyText: 'Chưa có cư dân nào được ghi nhận' }}
+                                        columns={[
+                                            { title: 'Họ và tên', dataIndex: 'fullName' },
+                                            { title: 'Ngày sinh', dataIndex: 'dateOfBirth', render: formatDate },
+                                        ]}
+                                    />
+                                ),
+                            },
+                            {
+                                key: 'events',
+                                label: 'Lịch sử biến động',
+                                children: (
+                                    <ResidencyEventTable
+                                        fetchPage={fetchEvents}
+                                        apartmentCodes={apartmentCodes}
+                                        residentNames={residentNames}
+                                    />
+                                ),
+                            },
+                        ]}
+                    />
+                </>
+            )}
+        </Drawer>
+    );
+}
+
+/**
+ * Quản lý căn hộ (Luồng 2). Xem / thêm / sửa: MANAGER. ACCOUNTANT chỉ nhận danh sách rút gọn, ADMIN nhận 403.
+ * Backend chưa có API xoá căn hộ.
+ */
+export default function ApartmentsPage() {
+    const { message } = App.useApp();
+    const [data, setData] = useState({ items: [], totalElements: 0 });
+    const [page, setPage] = useState(0);
+    const [code, setCode] = useState('');
+    const [loading, setLoading] = useState(false);
+    const [modal, setModal] = useState({ open: false, apartment: null });
+    const [detail, setDetail] = useState(null);
+    const [apartmentCodes, setApartmentCodes] = useState(new Map());
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            setData(await getApartments({ apartmentCode: code || undefined, page, size: PAGE_SIZE }));
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được danh sách căn hộ'));
+        } finally {
+            setLoading(false);
+        }
+    }, [code, page, message]);
+
+    const loadCodes = useCallback(() => {
+        getAllApartments()
+            .then((list) => setApartmentCodes(new Map(list.map((a) => [a.id, a.apartmentCode]))))
+            .catch(() => {});
+    }, []);
+
+    useEffect(() => {
+        load();
+    }, [load]);
+
+    useEffect(() => {
+        loadCodes();
+    }, [loadCodes]);
+
+    const handleSearch = (value) => {
+        setPage(0);
+        setCode(value.trim().toUpperCase());
+    };
+
+    const closeModal = () => setModal({ open: false, apartment: null });
+
+    const handleSubmit = async (values) => {
+        const editing = modal.apartment;
+        const saved = editing ? await updateApartment(editing.id, values) : await createApartment(values);
+        message.success(editing ? `Đã cập nhật căn hộ ${saved.apartmentCode}` : `Đã thêm căn hộ ${saved.apartmentCode}`);
+        closeModal();
+        if (detail?.id === saved.id) setDetail(saved);
+        load();
+        loadCodes();
+    };
+
+    const columns = [
+        {
+            title: 'Mã căn',
+            dataIndex: 'apartmentCode',
+            render: (text, record) => (
+                <Typography.Link strong onClick={() => setDetail(record)}>
+                    {text}
+                </Typography.Link>
+            ),
+        },
+        { title: 'Tầng', dataIndex: 'floor', width: 80 },
+        { title: 'Diện tích', dataIndex: 'areaM2', width: 110, render: (v) => `${v} m²` },
+        { title: 'Loại căn', dataIndex: 'apartmentType', width: 120, render: (v) => <EnumTag map={APARTMENT_TYPE} value={v} /> },
+        {
+            title: 'Chủ căn',
+            key: 'owner',
+            render: (_, a) =>
+                a.ownerName ? (
+                    <div>
+                        <div>{a.ownerName}</div>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                            {a.ownerPhone}
+                        </Typography.Text>
+                    </div>
+                ) : (
+                    <Typography.Text type="secondary">Chưa có</Typography.Text>
+                ),
+        },
+        { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <EnumTag map={APARTMENT_STATUS} value={v} /> },
+        {
+            title: 'Thao tác',
+            key: 'actions',
+            width: 100,
+            render: (_, record) => (
+                <Space size="small">
+                    <Button type="text" icon={<EyeOutlined />} title="Chi tiết" onClick={() => setDetail(record)} />
+                    <Button
+                        type="text"
+                        icon={<EditOutlined />}
+                        title="Sửa"
+                        onClick={() => setModal({ open: true, apartment: record })}
+                    />
+                </Space>
+            ),
+        },
+    ];
+
+    return (
+        <>
+            <PageHeader
+                title="Quản lý căn hộ"
+                extra={
+                    <Space wrap>
+                        <Button icon={<DownloadOutlined />} onClick={() => exportCsv(data.items)} disabled={!data.items.length}>
+                            Xuất Excel
+                        </Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, apartment: null })}>
+                            Thêm căn hộ
+                        </Button>
+                    </Space>
+                }
+            />
+
+            <Card>
+                <Input.Search
+                    placeholder="Nhập đúng mã căn, VD: P601"
+                    allowClear
+                    enterButton
+                    onSearch={handleSearch}
+                    style={{ width: 300, marginBottom: 16 }}
+                />
+                <Table
+                    rowKey="id"
+                    loading={loading}
+                    dataSource={data.items}
+                    columns={columns}
+                    scroll={{ x: 900 }}
+                    pagination={{
+                        current: page + 1,
+                        pageSize: PAGE_SIZE,
+                        total: data.totalElements,
+                        onChange: (p) => setPage(p - 1),
+                        showTotal: (total) => `${total} căn hộ`,
+                    }}
+                />
+            </Card>
+
+            <ApartmentFormModal open={modal.open} apartment={modal.apartment} onCancel={closeModal} onSubmit={handleSubmit} />
+
+            <ApartmentDetailDrawer
+                apartment={detail}
+                apartmentCodes={apartmentCodes}
+                onClose={() => setDetail(null)}
+                onEdit={(apartment) => setModal({ open: true, apartment })}
+            />
+        </>
+    );
+}
