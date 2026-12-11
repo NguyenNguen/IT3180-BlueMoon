@@ -24,6 +24,8 @@ bluemoon-fee-management/
 
 ## 4. Hướng dẫn cài đặt và chạy dự án
 
+> **Thành viên chạy thử trên Windows:** xem [hướng dẫn từng bước](docs/huong-dan-chay-local.md) — gồm tạo DB, biến môi trường, file `frontend/.env.local`, mật khẩu tài khoản mẫu, cập nhật code từ `develop` và các lỗi thường gặp.
+
 ### Bước 1: Khởi tạo cơ sở dữ liệu (MySQL)
 1. Với DB mới, dùng CLI `mysql -u <tài-khoản-DDL> -p` rồi chạy `source database/schema.sql` từ thư mục gốc. Schema đã có DDL cư trú 001/002 và cột phân loại phí gửi xe 004.
 2. Với DB mẫu mới, chạy tiếp `source database/seed_data.sql` đúng một lần. Seed có sẵn các kỳ thuộc căn và phân loại phí gửi xe. Với DB trống, tạo ADMIN theo [hướng dẫn bootstrap](docs/integration/account-flow.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới).
@@ -59,6 +61,8 @@ cd frontend
 npm install
 npm run dev
 ```
+Trước lần chạy đầu, tạo file `frontend/.env.local` chứa đúng một dòng `VITE_USE_MOCK=false` để frontend gọi backend thật. Thiếu file này, frontend chạy bằng dữ liệu giả và không ghi gì vào MySQL.
+
 Truy cập ứng dụng tại: `http://localhost:5173`
 
 ## 5. Hợp đồng và kiểm thử Backend
