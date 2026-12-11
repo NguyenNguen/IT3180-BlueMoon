@@ -31,14 +31,17 @@ export const RESIDENCY_STATUS = {
     TAM_TRU: { label: 'Tạm trú', color: 'blue' },
     TAM_VANG: { label: 'Tạm vắng', color: 'orange' },
     DA_CHUYEN_DI: { label: 'Đã chuyển đi', color: 'default' },
+    DA_KHAI_TU: { label: 'Đã khai tử', color: 'default' },
 };
 
 export const RESIDENCY_CHANGE_TYPE = {
+    CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
     TAM_TRU: { label: 'Tạm trú', color: 'blue' },
     TAM_VANG: { label: 'Tạm vắng', color: 'orange' },
-    CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
-    CHUYEN_DI: { label: 'Chuyển đi', color: 'default' },
     QUAY_VE: { label: 'Quay về', color: 'cyan' }, // thêm bởi database/migrations/001_residency_absences.sql
+    CHUYEN_CAN: { label: 'Chuyển căn', color: 'purple' },
+    CHUYEN_DI: { label: 'Chuyển đi', color: 'default' },
+    KHAI_TU: { label: 'Khai tử', color: 'default' },
 };
 
 export const FEE_CATEGORY = {
