@@ -27,8 +27,10 @@ import {
     message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import residentApi from '../api/residentApi';
+import { getErrorMessage } from '../api/client';
 
 const GENDER_OPTIONS = [
     { value: 'Nam', label: 'Nam' },
@@ -171,10 +173,39 @@ const INITIAL_CHANGES = [
     },
 ];
 
+const mapResident = (r) => ({
+    id: String(r.id),
+    fullName: r.fullName ?? r.full_name ?? '',
+    cccd: r.identityNumber ?? r.cccd ?? r.idNumber ?? '',
+    dob: r.dateOfBirth ?? r.dob ?? '',
+    gender: r.gender ?? 'Nam',
+    apartment: r.apartmentCode ?? r.apartment_code ?? r.apartment ?? '',
+    relation: r.relationship ?? r.relation ?? '',
+    phone: r.phone ?? '',
+});
+
 export default function ResidentsPage() {
-    const [residents, setResidents] = useState(INITIAL_RESIDENTS);
-    const [changes, setChanges] = useState(INITIAL_CHANGES);
+    const [residents, setResidents] = useState([]);
+    const [changes, setChanges] = useState([]);
+    const [loading, setLoading] = useState(false);
     const [search, setSearch] = useState('');
+
+    const fetchResidents = async () => {
+        setLoading(true);
+        try {
+            const data = await residentApi.getAll({ page: 0, size: 100 });
+            const list = Array.isArray(data) ? data : data?.content || [];
+            setResidents(list.map(mapResident));
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchResidents();
+    }, []);
 
     const [residentModalOpen, setResidentModalOpen] = useState(false);
     const [editingResident, setEditingResident] = useState(null);
@@ -211,21 +242,24 @@ export default function ResidentsPage() {
         setResidentModalOpen(true);
     };
 
-    const handleSaveResident = (values) => {
+    const handleSaveResident = async (values) => {
         const payload = {
             ...values,
             dob: values.dob ? values.dob.format('YYYY-MM-DD') : '',
         };
-        if (editingResident) {
-            setResidents((prev) =>
-                prev.map((r) => (r.id === editingResident.id ? { ...r, ...payload } : r))
-            );
-            message.success(`Đã cập nhật nhân khẩu ${payload.fullName}`);
-        } else {
-            setResidents((prev) => [{ id: String(Date.now()), ...payload }, ...prev]);
-            message.success(`Đã thêm nhân khẩu ${payload.fullName}`);
+        try {
+            if (editingResident) {
+                await residentApi.update(editingResident.id, payload);
+                message.success(`Đã cập nhật nhân khẩu ${payload.fullName}`);
+            } else {
+                await residentApi.create(payload);
+                message.success(`Đã thêm nhân khẩu ${payload.fullName}`);
+            }
+            setResidentModalOpen(false);
+            fetchResidents();
+        } catch (err) {
+            message.error(getErrorMessage(err));
         }
-        setResidentModalOpen(false);
     };
 
     const handleDeleteResident = (id, name) => {
@@ -233,22 +267,30 @@ export default function ResidentsPage() {
         message.success(`Đã xóa nhân khẩu ${name}`);
     };
 
-    const handleAddChange = (values) => {
+    const handleAddChange = async (values) => {
         const res = residents.find((r) => r.id === values.residentId);
-        const newChange = {
-            id: String(Date.now()),
-            residentId: values.residentId,
-            residentName: res?.fullName || '',
-            apartment: res?.apartment || '',
+        const payload = {
             type: values.type,
             startDate: values.startDate ? values.startDate.format('YYYY-MM-DD') : '',
             endDate: values.endDate ? values.endDate.format('YYYY-MM-DD') : '',
             reason: values.reason || '',
         };
-        setChanges((prev) => [newChange, ...prev]);
-        message.success('Đã ghi nhận biến động nhân khẩu');
-        changeForm.resetFields();
-        setChangeModalOpen(false);
+        try {
+            await residentApi.createResidencyEvent(values.residentId, payload);
+            const newChange = {
+                id: String(Date.now()),
+                residentId: values.residentId,
+                residentName: res?.fullName || '',
+                apartment: res?.apartment || '',
+                ...payload,
+            };
+            setChanges((prev) => [newChange, ...prev]);
+            message.success('Đã ghi nhận biến động nhân khẩu');
+            changeForm.resetFields();
+            setChangeModalOpen(false);
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        }
     };
 
     const handleExportReport = () => {
@@ -432,6 +474,7 @@ export default function ResidentsPage() {
                                     />
                                     <Table
                                         rowKey="id"
+                                        loading={loading}
                                         dataSource={filteredResidents}
                                         columns={residentColumns}
                                         pagination={{ pageSize: 8, showSizeChanger: true }}

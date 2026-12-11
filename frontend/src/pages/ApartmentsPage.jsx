@@ -25,8 +25,10 @@ import {
     Typography,
     message,
 } from 'antd';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import apartmentApi from '../api/apartmentApi';
+import { getErrorMessage } from '../api/client';
 
 const STATUS_OPTIONS = [
     { value: 'OCCUPIED', label: 'Đang ở', color: 'green' },
@@ -34,127 +36,49 @@ const STATUS_OPTIONS = [
     { value: 'MAINTENANCE', label: 'Đang sửa chữa', color: 'orange' },
 ];
 
-const INITIAL_APARTMENTS = [
-    {
-        id: '1',
-        code: 'A12-04',
-        floor: 12,
-        area: 78.5,
-        status: 'OCCUPIED',
-        owner: { name: 'Nguyễn Văn Hùng', phone: '0901234567' },
-        residents: [
-            { key: 'r1', name: 'Nguyễn Văn Hùng', relation: 'Chủ hộ', dob: '1982-05-14', cccd: '001082012345' },
-            { key: 'r2', name: 'Trần Thị Lan', relation: 'Vợ', dob: '1985-09-20', cccd: '001185054321' },
-            { key: 'r3', name: 'Nguyễn Minh Anh', relation: 'Con', dob: '2012-03-10', cccd: '-' },
-        ],
-        vehicles: [
-            { key: 'v1', type: 'Ô tô', plate: '30A-456.78', brand: 'Toyota Camry' },
-            { key: 'v2', type: 'Xe máy', plate: '29B1-123.45', brand: 'Honda SH' },
-        ],
-        payments: [
-            { key: 'p1', period: 'Tháng 11/2026', amount: 1850000, date: '2026-11-10', status: 'Đã đóng' },
-            { key: 'p2', period: 'Tháng 12/2026', amount: 1850000, date: '-', status: 'Chưa đóng' },
-        ],
-    },
-    {
-        id: '2',
-        code: 'B05-09',
-        floor: 5,
-        area: 64.0,
-        status: 'OCCUPIED',
-        owner: { name: 'Trần Thị Mai', phone: '0912345678' },
-        residents: [
-            { key: 'r4', name: 'Trần Thị Mai', relation: 'Chủ hộ', dob: '1990-11-02', cccd: '001190098765' },
-        ],
-        vehicles: [
-            { key: 'v3', type: 'Xe máy', plate: '29C1-888.99', brand: 'Honda Vision' },
-        ],
-        payments: [
-            { key: 'p3', period: 'Tháng 12/2026', amount: 1200000, date: '2026-12-05', status: 'Đã đóng' },
-        ],
-    },
-    {
-        id: '3',
-        code: 'A08-02',
-        floor: 8,
-        area: 92.0,
-        status: 'VACANT',
-        owner: null,
-        residents: [],
-        vehicles: [],
-        payments: [],
-    },
-    {
-        id: '4',
-        code: 'C11-06',
-        floor: 11,
-        area: 55.5,
-        status: 'MAINTENANCE',
-        owner: { name: 'Phạm Minh Tuấn', phone: '0987654321' },
-        residents: [],
-        vehicles: [],
-        payments: [
-            { key: 'p4', period: 'Tháng 10/2026', amount: 950000, date: '2026-10-12', status: 'Đã đóng' },
-        ],
-    },
-    {
-        id: '5',
-        code: 'A03-01',
-        floor: 3,
-        area: 68.0,
-        status: 'OCCUPIED',
-        owner: { name: 'Đỗ Thị Hạnh', phone: '0903456789' },
-        residents: [
-            { key: 'r5', name: 'Đỗ Thị Hạnh', relation: 'Chủ hộ', dob: '1979-08-11', cccd: '001179011223' },
-            { key: 'r6', name: 'Vũ Văn Minh', relation: 'Chồng', dob: '1977-04-02', cccd: '001077033445' },
-        ],
-        vehicles: [{ key: 'v4', type: 'Xe máy', plate: '29D1-456.12', brand: 'Honda Lead' }],
-        payments: [{ key: 'p5', period: 'Tháng 12/2026', amount: 1450000, date: '2026-12-03', status: 'Đã đóng' }],
-    },
-    {
-        id: '6',
-        code: 'B09-05',
-        floor: 9,
-        area: 84.0,
-        status: 'OCCUPIED',
-        owner: { name: 'Hoàng Quốc Bảo', phone: '0918765432' },
-        residents: [
-            { key: 'r7', name: 'Hoàng Quốc Bảo', relation: 'Chủ hộ', dob: '1988-12-25', cccd: '001088077889' },
-        ],
-        vehicles: [{ key: 'v5', type: 'Ô tô', plate: '30G-999.88', brand: 'Mazda CX-5' }],
-        payments: [{ key: 'p6', period: 'Tháng 12/2026', amount: 2250000, date: '-', status: 'Chưa đóng' }],
-    },
-    {
-        id: '7',
-        code: 'C15-08',
-        floor: 15,
-        area: 105.0,
-        status: 'OCCUPIED',
-        owner: { name: 'Bùi Thanh Tùng', phone: '0932112233' },
-        residents: [
-            { key: 'r8', name: 'Bùi Thanh Tùng', relation: 'Chủ hộ', dob: '1980-01-19', cccd: '001080055667' },
-        ],
-        vehicles: [],
-        payments: [{ key: 'p7', period: 'Tháng 12/2026', amount: 1980000, date: '2026-12-04', status: 'Đã đóng' }],
-    },
-    {
-        id: '8',
-        code: 'B02-03',
-        floor: 2,
-        area: 52.0,
-        status: 'VACANT',
-        owner: null,
-        residents: [],
-        vehicles: [],
-        payments: [],
-    },
-];
+const mapApartment = (item) => ({
+    id: String(item.id),
+    code: item.apartmentCode ?? item.apartment_code ?? item.code ?? '',
+    floor: item.floor ?? 0,
+    area: Number(item.areaM2 ?? item.area_m2 ?? item.area ?? 0),
+    status: item.status ?? 'VACANT',
+    owner:
+        item.owner ??
+        (item.ownerName || item.owner_name
+            ? {
+                  name: item.ownerName ?? item.owner_name,
+                  phone: item.ownerPhone ?? item.owner_phone ?? '',
+              }
+            : null),
+    residents: item.residents || [],
+    vehicles: item.vehicles || [],
+    payments: item.payments || [],
+});
 
 const formatCurrency = (val) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
 
 export default function ApartmentsPage() {
-    const [apartments, setApartments] = useState(INITIAL_APARTMENTS);
+    const [apartments, setApartments] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    const fetchApartments = async () => {
+        setLoading(true);
+        try {
+            const data = await apartmentApi.getAll({ page: 0, size: 100 });
+            const list = Array.isArray(data) ? data : data?.content || [];
+            setApartments(list.map(mapApartment));
+        } catch (err) {
+            console.error('Lỗi tải danh sách căn hộ:', err);
+            message.error(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchApartments();
+    }, []);
     const [search, setSearch] = useState('');
     const [floorFilter, setFloorFilter] = useState(undefined);
     const [statusFilter, setStatusFilter] = useState(undefined);
@@ -208,25 +132,26 @@ export default function ApartmentsPage() {
         setFormOpen(true);
     };
 
-    const handleSaveApartment = (values) => {
-        if (editingApt) {
-            setApartments((prev) =>
-                prev.map((item) => (item.id === editingApt.id ? { ...item, ...values } : item))
-            );
-            message.success(`Đã cập nhật căn hộ ${values.code}`);
-        } else {
-            const newApt = {
-                id: String(Date.now()),
-                ...values,
-                owner: null,
-                residents: [],
-                vehicles: [],
-                payments: [],
-            };
-            setApartments((prev) => [newApt, ...prev]);
-            message.success(`Đã thêm căn hộ ${values.code}`);
+    const handleSaveApartment = async (values) => {
+        const payload = {
+            apartmentCode: values.code,
+            floor: values.floor,
+            areaM2: values.area,
+            status: values.status,
+        };
+        try {
+            if (editingApt) {
+                await apartmentApi.update(editingApt.id, payload);
+                message.success(`Đã cập nhật căn hộ ${values.code}`);
+            } else {
+                await apartmentApi.create(payload);
+                message.success(`Đã thêm căn hộ ${values.code}`);
+            }
+            setFormOpen(false);
+            fetchApartments();
+        } catch (err) {
+            message.error(getErrorMessage(err));
         }
-        setFormOpen(false);
     };
 
     const handleDelete = (id, code) => {
@@ -429,6 +354,7 @@ export default function ApartmentsPage() {
 
                 <Table
                     rowKey="id"
+                    loading={loading}
                     dataSource={filteredData}
                     columns={columns}
                     pagination={{ pageSize: 8, showSizeChanger: true }}

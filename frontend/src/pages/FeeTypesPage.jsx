@@ -22,8 +22,10 @@ import {
     Typography,
     message,
 } from 'antd';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import feeTypeApi from '../api/feeTypeApi';
+import { getErrorMessage } from '../api/client';
 
 const CALC_METHODS = [
     { value: 'PER_SQM', label: 'Theo m²' },
@@ -105,11 +107,40 @@ const INITIAL_FEE_TYPES = [
     },
 ];
 
+const mapFeeType = (item) => ({
+    id: String(item.id),
+    name: item.name ?? '',
+    description: item.description ?? '',
+    isMandatory: item.isMandatory ?? item.mandatory ?? true,
+    calcMethod: item.calcMethod ?? item.calculationMethod ?? 'PER_SQM',
+    unitPrice: Number(item.unitPrice ?? item.price ?? 0),
+    active: item.active ?? item.isActive ?? true,
+    usedInCampaign: item.usedInCampaign ?? false,
+});
+
 const formatCurrency = (val) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
 
 export default function FeeTypesPage() {
-    const [feeTypes, setFeeTypes] = useState(INITIAL_FEE_TYPES);
+    const [feeTypes, setFeeTypes] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    const fetchFeeTypes = async () => {
+        setLoading(true);
+        try {
+            const data = await feeTypeApi.getAll({ page: 0, size: 100 });
+            const list = Array.isArray(data) ? data : data?.content || [];
+            setFeeTypes(list.map(mapFeeType));
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchFeeTypes();
+    }, []);
     const [search, setSearch] = useState('');
     const [showHidden, setShowHidden] = useState(true);
     const [modalOpen, setModalOpen] = useState(false);
@@ -153,24 +184,24 @@ export default function FeeTypesPage() {
         setModalOpen(true);
     };
 
-    const handleSave = (values) => {
+    const handleSave = async (values) => {
         const payload = {
             ...values,
             unitPrice: values.calcMethod === 'FREE_AMOUNT' ? 0 : values.unitPrice || 0,
         };
-        if (editingFee) {
-            setFeeTypes((prev) =>
-                prev.map((item) => (item.id === editingFee.id ? { ...item, ...payload } : item))
-            );
-            message.success(`Đã cập nhật khoản thu "${payload.name}"`);
-        } else {
-            setFeeTypes((prev) => [
-                { id: String(Date.now()), ...payload, active: true, usedInCampaign: false },
-                ...prev,
-            ]);
-            message.success(`Đã thêm khoản thu "${payload.name}"`);
+        try {
+            if (editingFee) {
+                await feeTypeApi.update(editingFee.id, payload);
+                message.success(`Đã cập nhật khoản thu "${payload.name}"`);
+            } else {
+                await feeTypeApi.create(payload);
+                message.success(`Đã thêm khoản thu "${payload.name}"`);
+            }
+            setModalOpen(false);
+            fetchFeeTypes();
+        } catch (err) {
+            message.error(getErrorMessage(err));
         }
-        setModalOpen(false);
     };
 
     const handleToggleActive = (record) => {
@@ -314,6 +345,7 @@ export default function FeeTypesPage() {
 
                 <Table
                     rowKey="id"
+                    loading={loading}
                     dataSource={filteredData}
                     columns={columns}
                     pagination={{ pageSize: 8 }}

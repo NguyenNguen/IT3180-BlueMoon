@@ -22,10 +22,12 @@ import {
     Typography,
     message,
 } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHeader from '../components/PageHeader';
-import { mockUsers } from '../api/mockData';
-import { getCurrentUser, hasRole } from '../utils/auth';
+import accountAdminApi from '../api/accountAdminApi';
+import profileApi from '../api/profileApi';
+import { getErrorMessage } from '../api/client';
+import { getCurrentUser, hasRole, saveUser } from '../utils/auth';
 
 const ROLE_OPTIONS = [
     { value: 'ADMIN', label: 'Quản trị viên', color: 'red' },
@@ -33,33 +35,46 @@ const ROLE_OPTIONS = [
     { value: 'ACCOUNTANT', label: 'Kế toán', color: 'green' },
 ];
 
-const INITIAL_ACCOUNTS = mockUsers.map((u) => ({
-    id: String(u.id),
-    username: u.username,
-    fullName: u.fullName,
-    email: u.email,
-    role: u.role,
-    active: u.isActive,
-}));
-
 export default function UsersPage() {
     const currentUser = getCurrentUser();
     const isAdmin = hasRole(['ADMIN']);
 
-    const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
+    const [accounts, setAccounts] = useState([]);
+    const [loading, setLoading] = useState(false);
     const [createOpen, setCreateOpen] = useState(false);
+
+    useEffect(() => {
+        if (!isAdmin) return;
+        setLoading(true);
+        accountAdminApi
+            .getPendingUsers()
+            .then((data) => setAccounts(Array.isArray(data) ? data : data?.content || []))
+            .catch((err) => message.error(getErrorMessage(err)))
+            .finally(() => setLoading(false));
+    }, [isAdmin]);
 
     const [profileForm] = Form.useForm();
     const [passwordForm] = Form.useForm();
     const [createForm] = Form.useForm();
 
-    const handleUpdateProfile = (values) => {
-        message.success(`Đã cập nhật hồ sơ cho ${values.fullName}`);
+    const handleUpdateProfile = async (values) => {
+        try {
+            const updated = await profileApi.updateMe(values);
+            saveUser(updated);
+            message.success(`Đã cập nhật hồ sơ cho ${values.fullName}`);
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        }
     };
 
-    const handleChangePassword = () => {
-        message.success('Đã đổi mật khẩu thành công');
-        passwordForm.resetFields();
+    const handleChangePassword = async (values) => {
+        try {
+            await profileApi.changePassword(values);
+            message.success('Đã đổi mật khẩu thành công');
+            passwordForm.resetFields();
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        }
     };
 
     const handleCreateAccount = (values) => {
@@ -77,15 +92,20 @@ export default function UsersPage() {
         setCreateOpen(false);
     };
 
-    const handleToggleLock = (record) => {
-        setAccounts((prev) =>
-            prev.map((a) => (a.id === record.id ? { ...a, active: !a.active } : a))
-        );
-        message.success(
-            record.active
-                ? `Đã khóa tài khoản "${record.username}"`
-                : `Đã mở khóa tài khoản "${record.username}"`
-        );
+    const handleToggleLock = async (record) => {
+        try {
+            await accountAdminApi.lockUser(record.id, { locked: record.active });
+            setAccounts((prev) =>
+                prev.map((a) => (a.id === record.id ? { ...a, active: !a.active } : a))
+            );
+            message.success(
+                record.active
+                    ? `Đã khóa tài khoản "${record.username}"`
+                    : `Đã mở khóa tài khoản "${record.username}"`
+            );
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        }
     };
 
     const handleResetPassword = (record) => {

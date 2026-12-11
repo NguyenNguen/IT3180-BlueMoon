@@ -28,8 +28,10 @@ import {
     message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import feeCampaignApi from '../api/feeCampaignApi';
+import { getErrorMessage } from '../api/client';
 
 const formatCurrency = (val) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
@@ -77,8 +79,36 @@ const INITIAL_CAMPAIGNS = [
     },
 ];
 
+const mapCampaign = (c) => ({
+    id: String(c.id),
+    name: c.name ?? '',
+    feeTypeName: c.feeTypeName ?? c.feeType?.name ?? '',
+    period: c.period ?? '',
+    deadline: c.deadline ?? c.dueDate ?? '',
+    status: c.status ?? 'OPEN',
+    items: c.items || [],
+});
+
 export default function FeeCampaignsPage() {
-    const [campaigns, setCampaigns] = useState(INITIAL_CAMPAIGNS);
+    const [campaigns, setCampaigns] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    const fetchCampaigns = async () => {
+        setLoading(true);
+        try {
+            const data = await feeCampaignApi.getAll({ page: 0, size: 100 });
+            const list = Array.isArray(data) ? data : data?.content || [];
+            setCampaigns(list.map(mapCampaign));
+        } catch (err) {
+            message.error(getErrorMessage(err));
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchCampaigns();
+    }, []);
     const [monthFilter, setMonthFilter] = useState(null);
     const [statusFilter, setStatusFilter] = useState(undefined);
 
@@ -298,6 +328,7 @@ export default function FeeCampaignsPage() {
 
                 <Table
                     rowKey="id"
+                    loading={loading}
                     dataSource={filteredCampaigns}
                     columns={columns}
                     pagination={{ pageSize: 8 }}

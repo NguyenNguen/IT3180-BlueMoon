@@ -25,8 +25,10 @@ import {
     message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import paymentApi from '../api/paymentApi';
+import { getErrorMessage } from '../api/client';
 import { getCurrentUser } from '../utils/auth';
 
 const formatCurrency = (val) =>
@@ -123,8 +125,22 @@ export default function PaymentsPage() {
     const [apartmentSearch, setApartmentSearch] = useState('');
     const [selectedApartment, setSelectedApartment] = useState('A12-04');
 
-    const [obligations, setObligations] = useState(INITIAL_OBLIGATIONS);
-    const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
+    const [obligations, setObligations] = useState([]);
+    const [transactions, setTransactions] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setLoading(true);
+        paymentApi
+            .getAll({ page: 0, size: 100 })
+            .then((data) => {
+                const list = Array.isArray(data) ? data : data?.content || [];
+                setObligations(list);
+                setTransactions(list);
+            })
+            .catch((err) => message.error(getErrorMessage(err)))
+            .finally(() => setLoading(false));
+    }, []);
 
     const [payTarget, setPayTarget] = useState(null);
     const [cancelTarget, setCancelTarget] = useState(null);

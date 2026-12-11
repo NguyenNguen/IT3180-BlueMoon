@@ -25,8 +25,10 @@ import {
     message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import utilityBillApi from '../api/utilityBillApi';
+import { getErrorMessage } from '../api/client';
 
 const formatCurrency = (val) =>
     new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
@@ -110,10 +112,34 @@ const INITIAL_BILLS = [
     },
 ];
 
+const mapBill = (b) => ({
+    id: String(b.id),
+    type: b.type ?? b.utilityType ?? 'ELECTRIC',
+    apartment: b.apartmentCode ?? b.apartment_code ?? b.apartment ?? '',
+    month: b.month ?? b.billingMonth ?? '',
+    oldIndex: Number(b.oldIndex ?? 0),
+    newIndex: Number(b.newIndex ?? 0),
+    amount: Number(b.amount ?? b.totalAmount ?? 0),
+    status: b.status ?? 'UNPAID',
+});
+
 export default function UtilityBillsPage() {
     const [activeTab, setActiveTab] = useState('ELECTRIC');
     const [monthFilter, setMonthFilter] = useState(dayjs('2026-12'));
-    const [bills, setBills] = useState(INITIAL_BILLS);
+    const [bills, setBills] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setLoading(true);
+        utilityBillApi
+            .getAll({ page: 0, size: 100 })
+            .then((data) => {
+                const list = Array.isArray(data) ? data : data?.content || [];
+                setBills(list.map(mapBill));
+            })
+            .catch((err) => message.error(getErrorMessage(err)))
+            .finally(() => setLoading(false));
+    }, []);
     const [modalOpen, setModalOpen] = useState(false);
 
     const [form] = Form.useForm();
@@ -298,6 +324,7 @@ export default function UtilityBillsPage() {
 
                 <Table
                     rowKey="id"
+                    loading={loading}
                     dataSource={filteredBills}
                     columns={columns}
                     pagination={{ pageSize: 8 }}

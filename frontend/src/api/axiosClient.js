@@ -5,14 +5,14 @@ import { clearAuth } from '../utils/auth';
  * Bật/tắt dữ liệu giả. Mặc định dùng mock cho tới khi backend xong.
  * Tắt bằng cách tạo file frontend/.env.local với dòng: VITE_USE_MOCK=false
  */
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 /**
  * Pre-configured Axios HTTP client instance for communicating with the BlueMoon Spring Boot REST API.
  * Sets the base URL and default JSON headers for all outgoing requests.
  */
 const axiosClient = axios.create({
-    baseURL: 'http://localhost:8080/api',
+    baseURL: '/api',
     headers: {
         'Content-Type': 'application/json',
     },

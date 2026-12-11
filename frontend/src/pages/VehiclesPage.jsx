@@ -24,8 +24,10 @@ import {
     message,
 } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '../components/PageHeader';
+import vehicleApi from '../api/vehicleApi';
+import { getErrorMessage } from '../api/client';
 
 const VEHICLE_PRICES = {
     MOTORBIKE: { label: 'Xe máy', price: 70000, color: 'blue' },
@@ -92,8 +94,31 @@ const INITIAL_VEHICLES = [
     },
 ];
 
+const mapVehicle = (v) => ({
+    id: String(v.id),
+    apartment: v.apartmentCode ?? v.apartment_code ?? v.apartment ?? '',
+    type: v.type ?? v.vehicleType ?? 'MOTORBIKE',
+    plate: v.licensePlate ?? v.plate ?? '',
+    owner: v.ownerName ?? v.owner ?? '',
+    registeredAt: v.registeredAt ?? v.createdAt ?? '',
+    status: v.status ?? 'ACTIVE',
+});
+
 export default function VehiclesPage() {
-    const [vehicles, setVehicles] = useState(INITIAL_VEHICLES);
+    const [vehicles, setVehicles] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        setLoading(true);
+        vehicleApi
+            .getAll({ page: 0, size: 100 })
+            .then((data) => {
+                const list = Array.isArray(data) ? data : data?.content || [];
+                setVehicles(list.map(mapVehicle));
+            })
+            .catch((err) => message.error(getErrorMessage(err)))
+            .finally(() => setLoading(false));
+    }, []);
     const [search, setSearch] = useState('');
     const [modalOpen, setModalOpen] = useState(false);
     const [editingVehicle, setEditingVehicle] = useState(null);
@@ -294,6 +319,7 @@ export default function VehiclesPage() {
 
                 <Table
                     rowKey="id"
+                    loading={loading}
                     dataSource={filteredVehicles}
                     columns={columns}
                     pagination={{ pageSize: 8 }}
