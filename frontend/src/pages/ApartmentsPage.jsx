@@ -11,6 +11,7 @@ import {
     getResidents,
     updateApartment,
 } from '../api/residencyApi';
+import ApartmentFinancialSummary from '../components/ApartmentFinancialSummary';
 import ApartmentFormModal from '../components/ApartmentFormModal';
 import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
@@ -128,6 +129,11 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
                                         residentNames={residentNames}
                                     />
                                 ),
+                            },
+                            {
+                                key: 'finance',
+                                label: 'Tài chính',
+                                children: <ApartmentFinancialSummary apartmentId={apartment.id} />,
                             },
                         ]}
                     />

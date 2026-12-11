@@ -112,6 +112,22 @@ export async function getAllApartments() {
     }
 }
 
+/**
+ * Danh sách căn cho ô chọn căn ở các trang dùng chung nhiều vai trò. ADMIN không xem được /apartments (403),
+ * khi đó lấy từ fallback(): Promise<{ id, apartmentCode }[]>, VD gom từ các dòng xe / hoá đơn đã có.
+ */
+export async function getApartmentsOrFallback(fallback) {
+    let list;
+    try {
+        list = await getAllApartments();
+    } catch (error) {
+        if (error?.response?.status !== 403) throw error;
+        const items = await fallback();
+        list = [...new Map(items.map((a) => [a.id, a])).values()];
+    }
+    return [...list].sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode));
+}
+
 export function createApartment(data) {
     return USE_MOCK ? mockSaveApartment(null, data) : axiosClient.post('/apartments', data);
 }
@@ -142,6 +158,7 @@ export function getResidentDetails(id) {
  * Tiếp nhận cư dân mới. idempotencyKey: UUID, giữ nguyên khi gửi lại cùng một yêu cầu
  * (VD bấm lưu lại sau lỗi mạng) để backend không tạo trùng hồ sơ.
  */
+
 export function createResident(data, idempotencyKey) {
     if (USE_MOCK) return mockCreateResident(data);
     return axiosClient.post('/residents', data, { headers: { 'Idempotency-Key': idempotencyKey } });

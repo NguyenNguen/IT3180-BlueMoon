@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../api/axiosClient';
 import { getFeeCampaigns } from '../api/feeApi';
 import { getPayments, recordPayment } from '../api/paymentApi';
-import { getAllApartments } from '../api/residencyApi';
+import { getApartmentsOrFallback } from '../api/residencyApi';
 import ApartmentSelect from '../components/ApartmentSelect';
 import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
@@ -81,13 +81,10 @@ export default function PaymentsPage() {
             .catch((error) => message.error(getErrorMessage(error, 'Không tải được danh sách đợt thu')));
 
         // ADMIN không xem được /apartments (403): lấy danh sách căn từ các dòng công nợ đã có.
-        getAllApartments()
-            .catch(() =>
-                getPayments().then((list) => [
-                    ...new Map(list.map((p) => [p.apartmentId, { id: p.apartmentId, apartmentCode: p.apartmentCode }])).values(),
-                ])
-            )
-            .then((list) => setApartments([...list].sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode))))
+        getApartmentsOrFallback(() =>
+            getPayments().then((list) => list.map((p) => ({ id: p.apartmentId, apartmentCode: p.apartmentCode })))
+        )
+            .then(setApartments)
             .catch(() => {});
     }, [message]);
 
