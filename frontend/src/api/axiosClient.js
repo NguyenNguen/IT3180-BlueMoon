@@ -1,4 +1,11 @@
 import axios from 'axios';
+import { clearAuth } from '../utils/auth';
+
+/**
+ * Bật/tắt dữ liệu giả. Mặc định dùng mock cho tới khi backend xong.
+ * Tắt bằng cách tạo file frontend/.env.local với dòng: VITE_USE_MOCK=false
+ */
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 
 /**
  * Pre-configured Axios HTTP client instance for communicating with the BlueMoon Spring Boot REST API.
@@ -22,5 +29,42 @@ axiosClient.interceptors.request.use((config) => {
     }
     return config;
 });
+
+/**
+ * Response interceptor: trả thẳng body (response.data) cho các hàm api,
+ * và khi token hết hạn / không hợp lệ (401) thì xoá phiên và quay về trang đăng nhập.
+ * Riêng request đăng nhập sai mật khẩu thì không chuyển trang, để LoginPage tự báo lỗi.
+ */
+axiosClient.interceptors.response.use(
+    (response) => response.data,
+    (error) => {
+        const isLoginRequest = error.config?.url?.includes('/auth/login');
+        if (error.response?.status === 401 && !isLoginRequest) {
+            clearAuth();
+            window.location.href = '/login';
+        }
+        return Promise.reject(error);
+    }
+);
+
+/**
+ * Lấy câu thông báo lỗi tiếng Việt từ ErrorResponse của backend
+ * ({ timestamp, status, error, message, path, fieldErrors }).
+ */
+export function getErrorMessage(error, fallback = 'Đã có lỗi xảy ra, vui lòng thử lại') {
+    if (error?.response?.data?.message) return error.response.data.message;
+    if (error?.request && !error?.response) return 'Không kết nối được tới máy chủ';
+    return fallback;
+}
+
+/**
+ * Chuyển fieldErrors của backend thành dạng dùng được cho form.setFields() của Ant Design.
+ * Backend trả fieldErrors dạng object { tenTruong: 'thông báo' }.
+ */
+export function getFieldErrors(error) {
+    const fieldErrors = error?.response?.data?.fieldErrors;
+    if (!fieldErrors) return [];
+    return Object.entries(fieldErrors).map(([name, message]) => ({ name, errors: [message] }));
+}
 
 export default axiosClient;
