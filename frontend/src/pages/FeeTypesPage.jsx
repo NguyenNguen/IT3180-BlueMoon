@@ -1,198 +1,96 @@
-import {
-    EditOutlined,
-    EyeInvisibleOutlined,
-    EyeOutlined,
-    PlusOutlined,
-    SearchOutlined,
-} from '@ant-design/icons';
-import {
-    Button,
-    Card,
-    Form,
-    Input,
-    InputNumber,
-    Modal,
-    Popconfirm,
-    Radio,
-    Select,
-    Space,
-    Switch,
-    Table,
-    Tag,
-    Typography,
-    message,
-} from 'antd';
-import { useMemo, useState } from 'react';
+import { EditOutlined, EyeInvisibleOutlined, EyeOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
+import { App, Button, Card, Flex, Input, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getErrorMessage } from '../api/axiosClient';
+import { createFeeType, deactivateFeeType, getFeeTypes, updateFeeType } from '../api/feeApi';
+import EnumTag from '../components/EnumTag';
+import FeeTypeFormModal from '../components/FeeTypeFormModal';
 import PageHeader from '../components/PageHeader';
+import { hasRole } from '../utils/auth';
+import { FEE_CATEGORY, VEHICLE_TYPE, toOptions } from '../utils/enums';
+import { formatCurrency } from '../utils/format';
 
-const CALC_METHODS = [
-    { value: 'PER_SQM', label: 'Theo m²' },
-    { value: 'PER_HOUSEHOLD', label: 'Theo hộ' },
-    { value: 'PER_VEHICLE', label: 'Theo xe' },
-    { value: 'FREE_AMOUNT', label: 'Số tiền tự do' },
-];
+/** Gửi lại toàn bộ thông tin loại phí khi chỉ đổi trạng thái (PUT cần đủ trường bắt buộc). */
+const toUpdateRequest = (feeType, changes) => ({
+    name: feeType.name,
+    category: feeType.category,
+    unitPrice: feeType.unitPrice,
+    unit: feeType.unit,
+    description: feeType.description,
+    isActive: feeType.isActive,
+    ...changes,
+});
 
-const INITIAL_FEE_TYPES = [
-    {
-        id: 'f1',
-        name: 'Phí dịch vụ chung cư',
-        description: 'Vệ sinh, bảo vệ, cây xanh, chiếu sáng công cộng (2.500 - 16.500đ/m²)',
-        isMandatory: true,
-        calcMethod: 'PER_SQM',
-        unitPrice: 5000,
-        active: true,
-        usedInCampaign: true,
-    },
-    {
-        id: 'f2',
-        name: 'Phí quản lý vận hành',
-        description: 'Chi phí quản lý, vận hành tòa nhà (từ 7.000đ/m²)',
-        isMandatory: true,
-        calcMethod: 'PER_SQM',
-        unitPrice: 7000,
-        active: true,
-        usedInCampaign: true,
-    },
-    {
-        id: 'f3',
-        name: 'Quỹ vì người nghèo',
-        description: 'Đóng góp tự nguyện ủng hộ hộ nghèo tại địa phương',
-        isMandatory: false,
-        calcMethod: 'FREE_AMOUNT',
-        unitPrice: 0,
-        active: true,
-        usedInCampaign: false,
-    },
-    {
-        id: 'f4',
-        name: 'Quỹ từ thiện & Khuyến học',
-        description: 'Đóng góp tự nguyện hỗ trợ học sinh vượt khó',
-        isMandatory: false,
-        calcMethod: 'FREE_AMOUNT',
-        unitPrice: 0,
-        active: true,
-        usedInCampaign: false,
-    },
-    {
-        id: 'f5',
-        name: 'Phí gửi xe máy',
-        description: 'Phí trông giữ xe máy tại hầm B1-B2',
-        isMandatory: true,
-        calcMethod: 'PER_VEHICLE',
-        unitPrice: 70000,
-        active: true,
-        usedInCampaign: true,
-    },
-    {
-        id: 'f6',
-        name: 'Phí gửi ô tô',
-        description: 'Phí trông giữ xe ô tô tại hầm B2',
-        isMandatory: true,
-        calcMethod: 'PER_VEHICLE',
-        unitPrice: 1200000,
-        active: true,
-        usedInCampaign: true,
-    },
-    {
-        id: 'f7',
-        name: 'Phí vệ sinh môi trường (cũ)',
-        description: 'Đã gộp vào phí dịch vụ chung cư',
-        isMandatory: true,
-        calcMethod: 'PER_HOUSEHOLD',
-        unitPrice: 30000,
-        active: false,
-        usedInCampaign: true,
-    },
-];
-
-const formatCurrency = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
-
+/**
+ * Danh mục khoản thu (Luồng 3A). Xem: ADMIN, MANAGER, ACCOUNTANT. Thêm / sửa / ngừng áp dụng: chỉ ADMIN.
+ */
 export default function FeeTypesPage() {
-    const [feeTypes, setFeeTypes] = useState(INITIAL_FEE_TYPES);
+    const { message } = App.useApp();
+    const canEdit = hasRole(['ADMIN']);
+
+    const [feeTypes, setFeeTypes] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [category, setCategory] = useState();
+    const [showInactive, setShowInactive] = useState(false);
     const [search, setSearch] = useState('');
-    const [showHidden, setShowHidden] = useState(true);
-    const [modalOpen, setModalOpen] = useState(false);
-    const [editingFee, setEditingFee] = useState(null);
+    const [modal, setModal] = useState({ open: false, feeType: null });
 
-    const [form] = Form.useForm();
-    const calcMethod = Form.useWatch('calcMethod', form);
-
-    const filteredData = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return feeTypes.filter((item) => {
-            const matchSearch =
-                !q ||
-                item.name.toLowerCase().includes(q) ||
-                (item.description || '').toLowerCase().includes(q);
-            const matchActive = showHidden || item.active;
-            return matchSearch && matchActive;
-        });
-    }, [feeTypes, search, showHidden]);
-
-    const openCreate = () => {
-        setEditingFee(null);
-        form.resetFields();
-        form.setFieldsValue({
-            isMandatory: true,
-            calcMethod: 'PER_SQM',
-            unitPrice: 7000,
-        });
-        setModalOpen(true);
-    };
-
-    const openEdit = (record) => {
-        setEditingFee(record);
-        form.setFieldsValue({
-            name: record.name,
-            description: record.description,
-            isMandatory: record.isMandatory,
-            calcMethod: record.calcMethod,
-            unitPrice: record.unitPrice,
-        });
-        setModalOpen(true);
-    };
-
-    const handleSave = (values) => {
-        const payload = {
-            ...values,
-            unitPrice: values.calcMethod === 'FREE_AMOUNT' ? 0 : values.unitPrice || 0,
-        };
-        if (editingFee) {
-            setFeeTypes((prev) =>
-                prev.map((item) => (item.id === editingFee.id ? { ...item, ...payload } : item))
-            );
-            message.success(`Đã cập nhật khoản thu "${payload.name}"`);
-        } else {
-            setFeeTypes((prev) => [
-                { id: String(Date.now()), ...payload, active: true, usedInCampaign: false },
-                ...prev,
-            ]);
-            message.success(`Đã thêm khoản thu "${payload.name}"`);
+    const loadFeeTypes = useCallback(async () => {
+        setLoading(true);
+        try {
+            setFeeTypes(await getFeeTypes({ category, activeOnly: !showInactive }));
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được danh mục khoản thu'));
+        } finally {
+            setLoading(false);
         }
-        setModalOpen(false);
+    }, [category, showInactive, message]);
+
+    useEffect(() => {
+        loadFeeTypes();
+    }, [loadFeeTypes]);
+
+    const filtered = useMemo(() => {
+        const q = search.trim().toLowerCase();
+        if (!q) return feeTypes;
+        return feeTypes.filter(
+            (f) => f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q)
+        );
+    }, [feeTypes, search]);
+
+    const closeModal = () => setModal({ open: false, feeType: null });
+
+    const handleSubmit = async (data) => {
+        const editing = modal.feeType;
+        const saved = editing ? await updateFeeType(editing.id, data) : await createFeeType(data);
+        message.success(editing ? `Đã cập nhật khoản thu "${saved.name}"` : `Đã thêm khoản thu "${saved.name}"`);
+        closeModal();
+        loadFeeTypes();
     };
 
-    const handleToggleActive = (record) => {
-        setFeeTypes((prev) =>
-            prev.map((item) => (item.id === record.id ? { ...item, active: !item.active } : item))
-        );
-        message.success(
-            record.active
-                ? `Đã ẩn / ngừng áp dụng "${record.name}"`
-                : `Đã kích hoạt lại "${record.name}"`
-        );
+    const handleToggleActive = async (feeType) => {
+        try {
+            if (feeType.isActive) {
+                await deactivateFeeType(feeType.id);
+                message.success(`Đã ngừng áp dụng "${feeType.name}"`);
+            } else {
+                await updateFeeType(feeType.id, toUpdateRequest(feeType, { isActive: true }));
+                message.success(`Đã áp dụng lại "${feeType.name}"`);
+            }
+            loadFeeTypes();
+        } catch (error) {
+            message.error(getErrorMessage(error));
+        }
     };
 
     const columns = [
         {
             title: 'Tên khoản thu',
             dataIndex: 'name',
-            key: 'name',
-            render: (text, record) => (
+            render: (name, record) => (
                 <div>
-                    <Typography.Text strong style={{ opacity: record.active ? 1 : 0.5 }}>
-                        {text}
+                    <Typography.Text strong type={record.isActive ? undefined : 'secondary'}>
+                        {name}
                     </Typography.Text>
                     {record.description && (
                         <div>
@@ -205,81 +103,86 @@ export default function FeeTypesPage() {
             ),
         },
         {
-            title: 'Loại',
-            dataIndex: 'isMandatory',
-            key: 'isMandatory',
-            width: 120,
-            render: (val) => (
-                <Tag color={val ? 'blue' : 'cyan'}>{val ? 'Bắt buộc' : 'Tự nguyện'}</Tag>
+            title: 'Nhóm phí',
+            dataIndex: 'category',
+            width: 190,
+            render: (value, record) => (
+                <Space size={4} wrap>
+                    <EnumTag map={FEE_CATEGORY} value={value} />
+                    {value === 'GUI_XE' &&
+                        (record.parkingVehicleType ? (
+                            <Tag>{VEHICLE_TYPE[record.parkingVehicleType]?.label}</Tag>
+                        ) : (
+                            <Tooltip title="Loại phí cũ chưa phân loại xe, cần sửa để chọn loại xe trước khi tạo đợt thu">
+                                <Tag color="warning">Chưa phân loại xe</Tag>
+                            </Tooltip>
+                        ))}
+                </Space>
             ),
-        },
-        {
-            title: 'Cách tính',
-            dataIndex: 'calcMethod',
-            key: 'calcMethod',
-            width: 140,
-            render: (val) => CALC_METHODS.find((m) => m.value === val)?.label || val,
         },
         {
             title: 'Đơn giá',
             dataIndex: 'unitPrice',
-            key: 'unitPrice',
-            width: 150,
+            width: 200,
             align: 'right',
-            render: (val, record) =>
-                record.calcMethod === 'FREE_AMOUNT' ? (
-                    <Typography.Text type="secondary">Tùy tâm</Typography.Text>
+            render: (value, record) =>
+                record.category === 'TU_NGUYEN' ? (
+                    <Typography.Text type="secondary">Tuỳ tâm</Typography.Text>
                 ) : (
-                    <Typography.Text strong>{formatCurrency(val)}</Typography.Text>
+                    <div>
+                        <Typography.Text strong>{formatCurrency(value)}</Typography.Text>
+                        {record.unit && (
+                            <div>
+                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                    {record.unit}
+                                </Typography.Text>
+                            </div>
+                        )}
+                    </div>
                 ),
         },
         {
             title: 'Trạng thái',
-            dataIndex: 'active',
-            key: 'active',
-            width: 130,
-            render: (active) => (
-                <Tag color={active ? 'green' : 'default'}>
-                    {active ? 'Đang áp dụng' : 'Đã ẩn'}
-                </Tag>
-            ),
+            dataIndex: 'isActive',
+            width: 140,
+            render: (active) => <Tag color={active ? 'green' : 'default'}>{active ? 'Đang áp dụng' : 'Ngừng áp dụng'}</Tag>,
         },
-        {
-            title: 'Thao tác',
-            key: 'actions',
-            width: 120,
-            render: (_, record) => (
-                <Space size="small">
-                    <Button
-                        type="text"
-                        icon={<EditOutlined />}
-                        title="Sửa"
-                        onClick={() => openEdit(record)}
-                    />
-                    <Popconfirm
-                        title={
-                            record.active
-                                ? `Ẩn / ngừng áp dụng "${record.name}"?`
-                                : `Kích hoạt lại "${record.name}"?`
-                        }
-                        description={
-                            record.active && record.usedInCampaign
-                                ? 'Khoản thu này đã từng dùng trong đợt thu nên sẽ được ẩn thay vì xóa cứng.'
-                                : undefined
-                        }
-                        onConfirm={() => handleToggleActive(record)}
-                        okText="Xác nhận"
-                        cancelText="Hủy"
-                    >
-                        <Button
-                            type="text"
-                            icon={record.active ? <EyeInvisibleOutlined /> : <EyeOutlined />}
-                            title={record.active ? 'Ẩn khoản thu' : 'Hiện lại'}
-                        />
-                    </Popconfirm>
-                </Space>
-            ),
-        },
+        ...(canEdit
+            ? [
+                  {
+                      title: 'Thao tác',
+                      key: 'actions',
+                      width: 110,
+                      render: (_, record) => (
+                          <Space size="small">
+                              <Button
+                                  type="text"
+                                  icon={<EditOutlined />}
+                                  title="Sửa"
+                                  onClick={() => setModal({ open: true, feeType: record })}
+                              />
+                              <Popconfirm
+                                  title={record.isActive ? `Ngừng áp dụng "${record.name}"?` : `Áp dụng lại "${record.name}"?`}
+                                  description={
+                                      record.isActive
+                                          ? 'Các đợt thu cũ vẫn giữ nguyên, nhưng không tạo được đợt mới từ khoản này.'
+                                          : undefined
+                                  }
+                                  onConfirm={() => handleToggleActive(record)}
+                                  okText="Xác nhận"
+                                  cancelText="Huỷ"
+                              >
+                                  <Button
+                                      type="text"
+                                      icon={record.isActive ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                                      title={record.isActive ? 'Ngừng áp dụng' : 'Áp dụng lại'}
+                                  />
+                              </Popconfirm>
+                          </Space>
+                      ),
+                  },
+              ]
+            : []),
     ];
 
     return (
@@ -287,93 +190,44 @@ export default function FeeTypesPage() {
             <PageHeader
                 title="Danh mục khoản thu"
                 extra={
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-                        Thêm khoản thu
-                    </Button>
+                    canEdit && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, feeType: null })}>
+                            Thêm khoản thu
+                        </Button>
+                    )
                 }
             />
 
             <Card>
-                <Space
-                    style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}
-                    wrap
-                >
-                    <Input
-                        placeholder="Tìm theo tên hoặc mô tả..."
-                        prefix={<SearchOutlined />}
-                        allowClear
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        style={{ width: 260 }}
-                    />
-                    <Space>
-                        <Typography.Text type="secondary">Hiển thị khoản thu đã ẩn</Typography.Text>
-                        <Switch checked={showHidden} onChange={setShowHidden} />
+                <Flex justify="space-between" wrap gap={12} style={{ marginBottom: 16 }}>
+                    <Space wrap>
+                        <Input
+                            placeholder="Tìm theo tên hoặc mô tả..."
+                            prefix={<SearchOutlined />}
+                            allowClear
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            style={{ width: 260 }}
+                        />
+                        <Select
+                            placeholder="Nhóm phí"
+                            allowClear
+                            value={category}
+                            onChange={setCategory}
+                            options={toOptions(FEE_CATEGORY)}
+                            style={{ width: 160 }}
+                        />
                     </Space>
-                </Space>
+                    <Space>
+                        <Typography.Text type="secondary">Hiện khoản ngừng áp dụng</Typography.Text>
+                        <Switch checked={showInactive} onChange={setShowInactive} />
+                    </Space>
+                </Flex>
 
-                <Table
-                    rowKey="id"
-                    dataSource={filteredData}
-                    columns={columns}
-                    pagination={{ pageSize: 8 }}
-                />
+                <Table rowKey="id" loading={loading} dataSource={filtered} columns={columns} pagination={{ pageSize: 10 }} />
             </Card>
 
-            <Modal
-                title={editingFee ? `Sửa khoản thu: ${editingFee.name}` : 'Thêm khoản thu mới'}
-                open={modalOpen}
-                onCancel={() => setModalOpen(false)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={form} layout="vertical" onFinish={handleSave}>
-                    <Form.Item
-                        name="name"
-                        label="Tên khoản thu"
-                        rules={[{ required: true, whitespace: true, message: 'Vui lòng nhập tên khoản thu' }]}
-                    >
-                        <Input placeholder="VD: Phí quản lý vận hành" />
-                    </Form.Item>
-                    <Form.Item name="description" label="Mô tả">
-                        <Input.TextArea rows={2} placeholder="Mô tả chi tiết khoản thu..." />
-                    </Form.Item>
-                    <Form.Item name="isMandatory" label="Tính chất">
-                        <Radio.Group>
-                            <Radio value={true}>Bắt buộc</Radio>
-                            <Radio value={false}>Tự nguyện</Radio>
-                        </Radio.Group>
-                    </Form.Item>
-                    <Form.Item
-                        name="calcMethod"
-                        label="Cách tính"
-                        rules={[{ required: true, message: 'Vui lòng chọn cách tính' }]}
-                    >
-                        <Select options={CALC_METHODS} />
-                    </Form.Item>
-                    {calcMethod !== 'FREE_AMOUNT' && (
-                        <Form.Item
-                            name="unitPrice"
-                            label="Đơn giá (VNĐ)"
-                            rules={[{ required: true, message: 'Vui lòng nhập đơn giá' }]}
-                        >
-                            <InputNumber
-                                min={0}
-                                step={500}
-                                style={{ width: '100%' }}
-                                formatter={(value) => `${value}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                                parser={(value) => value?.replace(/\$\s?|(,*)/g, '')}
-                            />
-                        </Form.Item>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            {editingFee ? 'Lưu thay đổi' : 'Thêm khoản thu'}
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
+            <FeeTypeFormModal open={modal.open} feeType={modal.feeType} onCancel={closeModal} onSubmit={handleSubmit} />
         </>
     );
 }

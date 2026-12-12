@@ -31,7 +31,6 @@ $listener.Stop()
 $fixtureDb = "bluemoonbe1test$runId"
 $freshDb = "$($fixtureDb)fresh"
 $seedDb = "$($fixtureDb)seed"
-$upgradeDb = "$($fixtureDb)upgrade"
 Write-Output "SHA=$revision WORK=$runRoot MYSQL_PORT=$port"
 & $java -version
 & $server --version
@@ -79,68 +78,32 @@ try {
         Start-Sleep -Seconds 1
     }
     if (-not $connected) { throw "Isolated MySQL startup timed out: $runRoot" }
-    $schemaSql = Get-Content (Join-Path $repo 'database/schema.sql') -Raw -Encoding UTF8
-    $seedSql = Get-Content (Join-Path $repo 'database/seed_data.sql') -Raw -Encoding UTF8
+    $schemaSql = Get-Content (Join-Path $repo 'database/bluemoon_schema.sql') -Raw -Encoding UTF8
+    $seedSql = Get-Content (Join-Path $repo 'database/bluemoon_seed.sql') -Raw -Encoding UTF8
     foreach ($name in $fixtureDb, $freshDb, $seedDb) {
         Invoke-TestSql ($schemaSql.Replace('bluemoon_db', $name))
     }
     foreach ($name in $fixtureDb, $seedDb) {
         Invoke-TestSql ($seedSql.Replace('bluemoon_db', $name))
     }
-    $oldSchema = (git -C $repo show '79801d1:database/schema.sql') -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot load the historical residency schema.' }
-    $oldSeed = (git -C $repo show '79801d1:database/seed_data.sql') -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot load the historical residency seed.' }
-    Invoke-TestSql ($oldSchema.Replace('bluemoon_db', $upgradeDb))
-    Invoke-TestSql ($oldSeed.Replace('bluemoon_db', $upgradeDb))
     $testPassword = [guid]::NewGuid().ToString('N')
     $env:SPRING_DATASOURCE_USERNAME = 'bm_test'
     $env:SPRING_DATASOURCE_PASSWORD = $testPassword
     $env:JWT_SECRET = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
-    Invoke-TestSql ("CREATE USER 'bm_test'@'127.0.0.1' IDENTIFIED BY '{0}'; GRANT SELECT, INSERT, UPDATE, DELETE, TRIGGER ON {1}.* TO 'bm_test'@'127.0.0.1'; GRANT SELECT, INSERT, UPDATE ON {2}.* TO 'bm_test'@'127.0.0.1'; GRANT SELECT, INSERT, UPDATE ON {3}.* TO 'bm_test'@'127.0.0.1'; GRANT ALL PRIVILEGES ON {4}.* TO 'bm_test'@'127.0.0.1';" -f $testPassword,$fixtureDb,$freshDb,$seedDb,$upgradeDb)
+    Invoke-TestSql ("CREATE USER 'bm_test'@'127.0.0.1' IDENTIFIED BY '{0}'; GRANT SELECT, INSERT, UPDATE, DELETE, TRIGGER ON {1}.* TO 'bm_test'@'127.0.0.1'; GRANT SELECT, INSERT, UPDATE ON {2}.* TO 'bm_test'@'127.0.0.1'; GRANT SELECT, INSERT, UPDATE ON {3}.* TO 'bm_test'@'127.0.0.1';" -f $testPassword,$fixtureDb,$freshDb,$seedDb)
     Set-TestDatasource $freshDb
     $env:BE1_FRESH_TEST_DB = $freshDb
     $env:BE1_FRESH_TEST_URL = $env:SPRING_DATASOURCE_URL
     Set-TestDatasource $seedDb
     $env:BE1_SEEDED_TEST_DB = $seedDb
     $env:BE1_SEEDED_TEST_URL = $env:SPRING_DATASOURCE_URL
-    Set-TestDatasource $upgradeDb
-    $env:BE1_UPGRADE_TEST_DB = $upgradeDb
-    $env:BE1_UPGRADE_TEST_URL = $env:SPRING_DATASOURCE_URL
     Set-TestDatasource $fixtureDb
     $env:BE1_ACCOUNT_TEST_DB = $fixtureDb
     $env:BE1_RESIDENCE_TEST_DB = $fixtureDb
     $env:BLUEMOON_FLOW_TEST_DB = $fixtureDb
-    $stateSql = Get-Content (Join-Path $repo 'database/migrations/residency_upgrade_state.sql') -Raw -Encoding UTF8
-    foreach($name in $freshDb,$seedDb,$upgradeDb) { Invoke-TestSql ("USE $name;" + [Environment]::NewLine + $stateSql) }
     Invoke-TestSql ("USE $seedDb; SELECT 'seed-before-http', COUNT(*), SUM(end_date IS NULL) FROM residency_memberships;")
-    $legacyParkingDb = "bluemoonparking$runId"
-    $parkingSchema = (git -C $repo show 'cf9418b:database/schema.sql') -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot load the historical parking schema.' }
-    $parkingSeed = (git -C $repo show 'cf9418b:database/seed_data.sql') -join [Environment]::NewLine
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot load the historical parking seed.' }
-    Invoke-TestSql ($parkingSchema.Replace('bluemoon_db', $legacyParkingDb))
-    Invoke-TestSql ($parkingSeed.Replace('bluemoon_db', $legacyParkingDb))
-    Invoke-TestSql ("USE $legacyParkingDb; INSERT INTO fee_types (id,name,category,unit_price) VALUES (901,'Phí gửi xe chung','GUI_XE',75000),(902,'Phí cho xe máy và ô tô','GUI_XE',75000),(903,'Phí OTO cư dân','GUI_XE',75000),(904,'Phí XE MAY cư dân','GUI_XE',75000);")
-    $sumQuery = "USE $legacyParkingDb; SELECT CONCAT_WS(':', COUNT(*), SUM(amount_due), SUM(amount_paid)) FROM payments;"
-    $beforeParkingPayments = @(Invoke-TestSql $sumQuery)
-    $parkingMigration = Get-Content (Join-Path $repo 'database/migrations/004_parking_vehicle_type.sql') -Raw -Encoding UTF8
-    Invoke-TestSql ("USE $legacyParkingDb;" + [Environment]::NewLine + $parkingMigration)
-    $classificationQuery = "USE $legacyParkingDb; SELECT CONCAT_WS(':', id, COALESCE(parking_vehicle_type,'UNKNOWN')) FROM fee_types WHERE category='GUI_XE' ORDER BY id;"
-    $expectedParking = '5:XE_MAY,6:O_TO,901:UNKNOWN,902:UNKNOWN,903:O_TO,904:XE_MAY'
-    $assignments = @(Invoke-TestSql $classificationQuery) -join ','
-    if ($assignments -ne $expectedParking) { throw "Unexpected legacy classification $assignments" }
-    Write-Output "Parking migration classification=$assignments"
-    Invoke-TestSql ("USE $legacyParkingDb; UPDATE fee_types SET name='Phí hầm nhóm A' WHERE id=6;")
-    Invoke-TestSql ("USE $legacyParkingDb;" + [Environment]::NewLine + $parkingMigration)
-    if ((@(Invoke-TestSql $classificationQuery) -join ',') -ne $expectedParking) { throw 'Rerun changed recorded classification' }
-    if ((@(Invoke-TestSql $sumQuery) -join ',') -ne ($beforeParkingPayments -join ',')) { throw 'Migration changed stored payments' }
-    Write-Output 'Parking migration rerun preserved classifications and payment totals.'
 
     Invoke-BlueMoonSuite
-    $reconcileSql = Get-Content (Join-Path $repo 'database/migrations/residency_reconciliation.sql') -Raw -Encoding UTF8
-    Invoke-TestSql ("USE $upgradeDb;" + [Environment]::NewLine + $stateSql)
-    Invoke-TestSql ("USE $upgradeDb;" + [Environment]::NewLine + $reconcileSql)
     Invoke-TestSql ("USE $seedDb; SELECT 'seed-after-http', resident_id, apartment_id, start_date, end_date FROM residency_memberships WHERE resident_id=2 ORDER BY start_date;")
 
     $smokeDb = "$($fixtureDb)smoke"

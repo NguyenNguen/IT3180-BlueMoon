@@ -1,7 +1,7 @@
 package com.bluemoon.residency;
 
-import com.bluemoon.config.CustomUserDetailsService;
-import com.bluemoon.config.JwtService;
+import com.bluemoon.security.CustomUserDetailsService;
+import com.bluemoon.security.JwtService;
 import com.bluemoon.dto.residency.ApartmentPresenceResponse;
 import com.bluemoon.service.ResidencyEventService;
 import org.junit.jupiter.api.AfterEach;

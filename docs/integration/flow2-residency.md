@@ -20,7 +20,7 @@ Gửi `Authorization: Bearer <token>` từ `POST /api/auth/login`. Thiếu JWT h
 | MANAGER | Ghi biến động · `POST /api/residents/{id}/residency-events` | `changeType`, `startDate`, tùy chọn `reason`, `expectedReturnDate` hoặc `apartmentId` theo loại | `201` sự kiện. `400` ngày/loại/tham số sai, `404` thiếu căn hoặc hồ sơ, `409` biến động trùng, sai thứ tự, xung đột trạng thái hoặc dữ liệu cũ cần đối soát. |
 | MANAGER | Xem lịch sử cư dân/căn · `GET /api/residents/{id}/residency-events`, `GET /api/apartments/{id}/residency-events` | `page`, `size` tùy chọn | `200` trang sự kiện. `400` tham số sai, `404` thiếu hồ sơ/căn. |
 
-`HEAD /api/apartments` áp dụng cùng quyền và bộ lọc như GET, với body rỗng. Xem [khởi tạo tài khoản và JWT](account-flow.md) để chạy nghiệp vụ trên DB mới.
+`HEAD /api/apartments` áp dụng cùng quyền và bộ lọc như GET, với body rỗng. Xem [khởi tạo tài khoản và JWT](flow1-account.md) để chạy nghiệp vụ trên DB mới.
 
 Trang giữ định dạng `{ "items": [], "page": 0, "size": 20, "totalElements": 0 }`. `page` bắt đầu từ 0, `size` từ 1 đến 100, mặc định 20. Căn và hồ sơ xếp theo ID tăng dần. Lịch sử xếp theo `createdAt` rồi ID giảm dần. Bộ lọc `apartmentCode` so khớp toàn mã theo collation MySQL và trả trang rỗng nếu không khớp.
 
@@ -66,24 +66,9 @@ Sự kiện trả `id`, `residentId`, `changeType`, `startDate`, `endDate`, `rea
 - `ApartmentService.getSummary(apartmentId)` trả `id`, `apartmentCode`, `areaM2` cho BE2.
 - `ResidencyEventService.getPresence(apartmentId, date)` trả `apartmentId`, `date`, `members`, `present`, `absent`. Đợt thuộc căn hoặc tạm vắng được tính từ ngày bắt đầu đến trước ngày kết thúc. Chuyển từ A sang B ngày 15 thì ngày 14 thuộc A, ngày 15 thuộc B. Khai tử hoặc chuyển đi ngày 20 thì ngày 19 còn thuộc căn, ngày 20 đã rời tập thành viên. Ngày dự kiến về chỉ để tham khảo.
 
-## Migration và dữ liệu cũ
+## Khởi tạo cơ sở dữ liệu
 
-### Cài mới
-
-Chạy [`database/schema.sql`](../../database/schema.sql). Schema đã gồm toàn bộ DDL của 001 và 002. Để bootstrap, dùng DB trống theo [luồng 1](account-flow.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới). Để dùng dữ liệu mẫu, chạy thêm [`database/seed_data.sql`](../../database/seed_data.sql), file này nạp luôn các giai đoạn thuộc căn đã xác minh từ hồ sơ mẫu.
-
-### Nâng cấp DB hiện hữu
-
-Chuẩn bị và kiểm tra trên bản sao DB, sao lưu DB đích và tạm dừng ghi của ứng dụng trong cửa sổ nâng cấp. Chọn đúng DB khi mở MySQL CLI hoặc Workbench. Chạy [`residency_upgrade_state.sql`](../../database/migrations/residency_upgrade_state.sql) trước khi chạy DDL và sau từng bước.
-
-| Trạng thái | Mốc schema trong repo | Thao tác theo thứ tự |
-| --- | --- | --- |
-| `BEFORE_001` | DDL gốc ở [mốc #11](https://github.com/NguyenNguen/IT3180-BlueMoon/blob/79801d1/database/schema.sql). Các thay đổi cư trú lúc đó nằm trong migration riêng | Chạy [001](../../database/migrations/001_residency_absences.sql), kiểm tra `AFTER_001`, rồi theo hàng tiếp theo. |
-| `AFTER_001` | Đã có `QUAY_VE`, index lịch sử và bảng `residency_absences` ba cột | Chạy [002](../../database/migrations/002_residency_memberships.sql), kiểm tra `SCHEMA_COMPLETE`. 002 hiện chỉ chứa DDL. |
-| `SCHEMA_COMPLETE` | Schema từ [`bed5798`](https://github.com/NguyenNguen/IT3180-BlueMoon/commit/bed5798) hoặc DB đã chạy 002 lịch sử | Chạy [003](../../database/migrations/003_residency_membership_backfill.sql) để bổ sung giai đoạn thuộc căn còn thiếu. 001/002 đã hoàn tất theo cấu trúc. |
-| `UNSUPPORTED_OR_INCOMPLETE` | Schema khác hoặc có dấu hiệu DDL dở dang | Dừng và đối chiếu các cột, index, khóa ngoại so với mốc repo trên bản sao. DDL MySQL commit theo từng câu lệnh, nên kiểm tra lại trạng thái sau lỗi trước khi chọn bước tiếp theo. |
-
-003 giữ các giai đoạn đã có và chỉ thêm một giai đoạn cho hồ sơ chưa có lịch sử thuộc căn. Căn, ngày bắt đầu, trạng thái, ngày kết thúc nếu có và lịch sử biến động phải nhất quán. Giai đoạn mở giữ ngày kết thúc `NULL`. Khóa duy nhất trong MySQL giới hạn một giai đoạn mở trên mỗi cư dân. 003 báo `memberships_inserted`. Chạy lại trên cùng dữ liệu hợp lệ cho kết quả 0. Trước khi bật lại ứng dụng, chạy [`residency_reconciliation.sql`](../../database/migrations/residency_reconciliation.sql) để liệt kê ID hồ sơ thiếu căn cứ và ID log thiếu căn nguồn, cán bộ hoặc liên kết tạm vắng.
+Chạy [`database/bluemoon_schema.sql`](../../database/bluemoon_schema.sql). Schema đã gồm đầy đủ toàn bộ bảng cư trú (`residency_absences`, `residency_memberships`, `DA_KHAI_TU`, `intake_key`). Để bootstrap, dùng DB trống theo [luồng 1](flow1-account.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới). Để dùng dữ liệu mẫu, chạy thêm [`database/bluemoon_seed.sql`](../../database/bluemoon_seed.sql), file này nạp luôn các giai đoạn thuộc căn đã xác minh từ hồ sơ mẫu.
 
 Giữ nguyên ngày, lý do và `endDate` trong log cũ. Lịch sử cư dân trả `null` cho căn hoặc cán bộ chưa xác minh. Lịch sử theo căn hiển thị log có căn nguồn hoặc đích đã ghi nhận. `legacyAbsence=true` đánh dấu log tạm vắng chưa có liên kết xác minh. Ngày dự kiến và `end_date` cũ chỉ là dữ liệu tham khảo để đối soát. Ngày về thực tế lấy từ sự kiện quay về được liên kết. Nếu còn thiếu dữ liệu để tính hiện diện, BE3 nhận `409`. Đối chiếu với hồ sơ quản lý trước khi bổ sung căn, khoảng cư trú hoặc liên kết còn thiếu.
 
@@ -96,9 +81,8 @@ Dùng MySQL 8.4 riêng trên loopback và JDK biên dịch được `release 21`
 | Tên gốc | Nạp schema và seed hiện hành. Cấp SELECT, INSERT, UPDATE, DELETE. Cấp `TRIGGER` trên membership để mô phỏng lỗi khi chuyển căn | `SPRING_DATASOURCE_URL` trỏ DB này. `BE1_ACCOUNT_TEST_DB` và `BE1_RESIDENCE_TEST_DB` bằng tên DB. Chạy `AccountAccessTests`, `AccountFlowTests`, `ApartmentResidentTests`, `ResidencyEventTests`, `ResidencyHttpTests`, `ResidencyLifecycleHttpTests`. |
 | Tên gốc + `fresh` | Chỉ nạp schema hiện hành. Cấp SELECT, INSERT, UPDATE | `BE1_FRESH_TEST_DB` và `BE1_FRESH_TEST_URL`. `FreshDatabaseIntegrationTests` bootstrap ADMIN, sau đó đăng ký, duyệt, tạo căn, tiếp nhận và chuyển căn bằng HTTP. |
 | Tên gốc + `seed` | Nạp schema và seed hiện hành. Cấp SELECT, INSERT, UPDATE | `BE1_SEEDED_TEST_DB` và `BE1_SEEDED_TEST_URL`. `SeededResidencyHttpTests` chạy ngay trên DB vừa nạp seed và lấy giai đoạn thuộc căn từ seed. |
-| Tên gốc + `upgrade` | Nạp schema và seed lịch sử ở `79801d1` bằng hai lệnh `git show 79801d1:database/schema.sql` và `git show 79801d1:database/seed_data.sql`. Cấp quyền DDL và DML trong DB test này | `BE1_UPGRADE_TEST_DB` và `BE1_UPGRADE_TEST_URL`. `ResidencyUpgradeTests` bắt đầu ở `BEFORE_001`, kiểm tra `AFTER_001`, rồi chạy 002/003 và chạy lại 003. |
 
-Ba DB có hậu tố dùng chung tên người dùng và mật khẩu từ `SPRING_DATASOURCE_USERNAME` và `SPRING_DATASOURCE_PASSWORD`. Dựng lại các DB từ đúng mốc trước mỗi lần nghiệm thu. Đặt `BLUEMOON_FLOW_TEST_DB` bằng tên gốc để bật `FeeManagementFlowTests`, `Flows234HttpTests`, `PaymentFlowTests`, `VehicleFlowTests`, `UtilityBillFlowTests`, `UtilityBillConcurrencyHttpTests` và `StatisticFlowTests`.
+Các DB có hậu tố dùng chung tên người dùng và mật khẩu từ `SPRING_DATASOURCE_USERNAME` và `SPRING_DATASOURCE_PASSWORD`. Dựng lại các DB từ `bluemoon_schema.sql` và `bluemoon_seed.sql` trước mỗi lần nghiệm thu. Đặt `BLUEMOON_FLOW_TEST_DB` bằng tên gốc để bật `FeeManagementFlowTests`, `ResidencyFeePaymentHttpTests`, `PaymentFlowTests`, `VehicleFlowTests`, `UtilityBillFlowTests`, `UtilityBillConcurrencyHttpTests` và `StatisticFlowTests`.
 
 Chạy toàn bộ suite từ thư mục `backend`. Đối chiếu `tests`, `failures`, `errors` và `skipped` của từng lớp trong `target/surefire-reports/TEST-*.xml` để xác minh các nhóm có biến kích hoạt đã chạy. [Lệnh dựng MySQL biệt lập và chạy tự động](../../README.md#5-hợp-đồng-và-kiểm-thử-backend)
 
@@ -106,4 +90,4 @@ Chạy toàn bộ suite từ thư mục `backend`. Đối chiếu `tests`, `fail
 .\mvnw.cmd --batch-mode --no-transfer-progress clean test
 ~~~
 
-`Flows234HttpTests` dùng cùng DB fixture với `BLUEMOON_FLOW_TEST_DB`. Lớp này kiểm tra công nợ giữ căn gốc sau khi chuyển căn, chặn nộp vượt số dư và bảo toàn đóng góp đồng thời.
+`ResidencyFeePaymentHttpTests` dùng cùng DB fixture với `BLUEMOON_FLOW_TEST_DB`. Lớp này kiểm tra công nợ giữ căn gốc sau khi chuyển căn, chặn nộp vượt số dư và bảo toàn đóng góp đồng thời.

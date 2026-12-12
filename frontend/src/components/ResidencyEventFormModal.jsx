@@ -1,25 +1,62 @@
-import { DatePicker, Form, Input, Radio } from 'antd';
+import { Alert, DatePicker, Form, Input, Select } from 'antd';
+import dayjs from 'dayjs';
 import { DATE_FORMAT, notBefore, toDateString } from '../utils/date';
 import { RESIDENCY_CHANGE_TYPE } from '../utils/enums';
 import { omitBlank } from '../utils/form';
+import ApartmentSelect from './ApartmentSelect';
 import FormModal from './FormModal';
 
-// Backend (ResidencyEventService) chỉ nhận 2 loại: bắt đầu tạm vắng và quay về
-const CHANGE_TYPE_OPTIONS = ['TAM_VANG', 'QUAY_VE'].map((value) => ({ value, label: RESIDENCY_CHANGE_TYPE[value].label }));
+/** Các loại biến động theo trạng thái hồ sơ (ResidencyEventService). */
+const ACTIVE_TYPES = ['TAM_VANG', 'QUAY_VE', 'CHUYEN_CAN', 'CHUYEN_DI', 'KHAI_TU'];
+const READMIT_TYPES = ['CHUYEN_DEN', 'TAM_TRU']; // tiếp nhận lại người đã chuyển đi
 
-/** Ô ngày đổi nhãn theo loại: tạm vắng thì nhập ngày đi + ngày dự kiến về, quay về thì nhập ngày về thực tế. */
-function DateFields() {
-    const isAbsence = Form.useWatch('changeType') !== 'QUAY_VE';
+/** Loại cần chọn căn đích; các loại còn lại dùng căn hiện tại (backend trả 400 nếu gửi apartmentId). */
+const NEEDS_APARTMENT = ['CHUYEN_CAN', 'CHUYEN_DEN', 'TAM_TRU'];
+
+const DATE_LABEL = {
+    TAM_VANG: 'Ngày đi',
+    QUAY_VE: 'Ngày về thực tế',
+    CHUYEN_CAN: 'Ngày chuyển căn',
+    CHUYEN_DI: 'Ngày chuyển đi',
+    KHAI_TU: 'Ngày mất',
+    CHUYEN_DEN: 'Ngày tiếp nhận',
+    TAM_TRU: 'Ngày tiếp nhận',
+};
+
+const HINT = {
+    TAM_VANG: 'Giữ nguyên căn và loại cư trú. Ghi "Quay về" khi cư dân trở lại.',
+    QUAY_VE: 'Chỉ ghi được khi cư dân đang có đợt tạm vắng chưa kết thúc.',
+    CHUYEN_CAN: 'Nếu cư dân đang tạm vắng, cần ghi "Quay về" trước khi chuyển căn.',
+    CHUYEN_DI: 'Kết thúc cư trú tại căn. Có thể tiếp nhận lại sau bằng "Chuyển đến" hoặc "Tạm trú".',
+    KHAI_TU: 'Kết thúc cư trú và khoá mọi biến động sau này của hồ sơ.',
+    CHUYEN_DEN: 'Tiếp nhận lại cư dân đã chuyển đi, ngày tiếp nhận phải sau ngày chuyển đi.',
+    TAM_TRU: 'Tiếp nhận lại cư dân đã chuyển đi theo diện tạm trú.',
+};
+
+function TypeDependentFields({ resident, apartments }) {
+    const changeType = Form.useWatch('changeType');
+    const destinations = apartments.filter((a) => changeType !== 'CHUYEN_CAN' || a.id !== resident?.apartmentId);
+
     return (
         <>
+            {changeType && <Alert type="info" showIcon message={HINT[changeType]} style={{ marginBottom: 16 }} />}
+            {NEEDS_APARTMENT.includes(changeType) && (
+                <Form.Item
+                    name="apartmentId"
+                    label={changeType === 'CHUYEN_CAN' ? 'Căn chuyển đến' : 'Căn tiếp nhận'}
+                    rules={[{ required: true, message: 'Vui lòng chọn căn hộ' }]}
+                >
+                    <ApartmentSelect apartments={destinations} />
+                </Form.Item>
+            )}
             <Form.Item
                 name="startDate"
-                label={isAbsence ? 'Ngày đi' : 'Ngày về thực tế'}
+                label={DATE_LABEL[changeType] ?? 'Ngày hiệu lực'}
                 rules={[{ required: true, message: 'Vui lòng chọn ngày' }]}
             >
                 <DatePicker format={DATE_FORMAT} style={{ width: '100%' }} />
             </Form.Item>
-            {isAbsence && (
+            {changeType === 'TAM_VANG' && (
                 <Form.Item
                     name="expectedReturnDate"
                     label="Ngày dự kiến về"
@@ -34,41 +71,43 @@ function DateFields() {
 }
 
 /**
- * Popup khai báo tạm vắng / quay về cho một nhân khẩu: POST /residents/{id}/residency-events,
- * theo ResidencyEventRequest của backend (nhánh feat/be1-residency-flow).
- * - Tạm vắng (TAM_VANG): ngày đi, ngày dự kiến về (không bắt buộc), lý do.
- * - Quay về (QUAY_VE): ngày về thực tế, lý do. Chỉ ghi được khi nhân khẩu đang có đợt tạm vắng chưa đóng.
- * Backend không cho sửa / xoá khai báo đã ghi, nên popup này chỉ dùng để thêm mới.
+ * Popup ghi biến động cư trú: POST /residents/{id}/residency-events (ResidencyEventRequest).
+ * Backend không cho sửa / xoá biến động đã ghi, nên popup chỉ dùng để thêm mới.
  *
  * Props:
- * - resident: nhân khẩu được khai báo (bắt buộc). Trang cha gọi API với resident.id.
- * - defaultChangeType: loại chọn sẵn, VD 'QUAY_VE' khi bấm nút "Ghi nhận quay về" (mặc định 'TAM_VANG').
+ * - resident: ResidentDetailsResponse của cư dân (cần residencyStatus và apartmentId).
+ * - apartments: danh sách căn hộ để chọn căn đích.
  */
-export default function ResidencyEventFormModal({ open, resident, defaultChangeType = 'TAM_VANG', onCancel, onSubmit }) {
-    const toRequest = (values) =>
+export default function ResidencyEventFormModal({ open, resident, apartments = [], onCancel, onSubmit }) {
+    const isMovedOut = resident?.residencyStatus === 'DA_CHUYEN_DI';
+    const types = isMovedOut ? READMIT_TYPES : ACTIVE_TYPES;
+
+    const toRequest = ({ changeType, apartmentId, startDate, expectedReturnDate, reason }) =>
         omitBlank({
-            ...values,
-            startDate: toDateString(values.startDate),
-            expectedReturnDate: toDateString(values.expectedReturnDate),
+            changeType,
+            startDate: toDateString(startDate),
+            reason,
+            apartmentId: NEEDS_APARTMENT.includes(changeType) ? apartmentId : null,
+            expectedReturnDate: changeType === 'TAM_VANG' ? toDateString(expectedReturnDate) : null,
         });
 
     return (
         <FormModal
             open={open}
             record={null}
-            title={`Khai báo tạm vắng / quay về: ${resident?.fullName ?? ''}`}
+            title={`Ghi biến động cư trú: ${resident?.fullName ?? ''}`}
             okText="Ghi nhận"
-            initialValues={{ changeType: defaultChangeType }}
+            initialValues={{ changeType: types[0], startDate: dayjs() }}
             toRequest={toRequest}
             onCancel={onCancel}
             onSubmit={onSubmit}
         >
-            <Form.Item name="changeType" label="Loại khai báo" rules={[{ required: true }]}>
-                <Radio.Group options={CHANGE_TYPE_OPTIONS} optionType="button" buttonStyle="solid" />
+            <Form.Item name="changeType" label="Loại biến động" rules={[{ required: true }]}>
+                <Select options={types.map((value) => ({ value, label: RESIDENCY_CHANGE_TYPE[value].label }))} />
             </Form.Item>
-            <DateFields />
-            <Form.Item name="reason" label="Lý do">
-                <Input.TextArea rows={3} />
+            <TypeDependentFields resident={resident} apartments={apartments} />
+            <Form.Item name="reason" label="Lý do" rules={[{ max: 2000, message: 'Tối đa 2000 ký tự' }]}>
+                <Input.TextArea rows={2} placeholder="Không ghi số CCCD vào lý do" />
             </Form.Item>
         </FormModal>
     );

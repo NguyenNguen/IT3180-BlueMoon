@@ -10,18 +10,22 @@ const toFormValues = (vehicle) => ({
     registeredDate: toDayjs(vehicle.registeredDate),
 });
 
-const toRequest = (values) => ({
-    ...values,
-    registeredDate: toDateString(values.registeredDate),
-});
-
 /**
- * Popup đăng ký / sửa xe gửi (v2.0). Ràng buộc theo bảng vehicles trong schema.sql.
- * - vehicle: null khi đăng ký mới, object khi sửa.
+ * Popup đăng ký / sửa xe gửi, theo VehicleRequest của backend (POST / PUT /vehicles).
+ * - vehicle: null khi đăng ký mới, VehicleResponse khi sửa.
  * - apartments: danh sách căn hộ cho ô chọn căn hộ.
  * - defaultApartmentId: chọn sẵn căn hộ (không bắt buộc).
+ * Khi sửa mà không đổi trạng thái thì không gửi status (backend giữ nguyên). ACCOUNTANT không được
+ * chuyển xe đang gửi sang ngừng gửi (403), việc đó dành cho ADMIN / MANAGER.
  */
 export default function VehicleFormModal({ open, vehicle, apartments, defaultApartmentId, onCancel, onSubmit }) {
+    const toRequest = ({ status, ...values }) => ({
+        ...values,
+        ownerName: values.ownerName?.trim() || null,
+        registeredDate: toDateString(values.registeredDate),
+        ...(vehicle && status === vehicle.status ? {} : { status }),
+    });
+
     return (
         <FormModal
             open={open}

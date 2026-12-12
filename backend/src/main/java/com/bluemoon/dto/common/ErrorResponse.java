@@ -1,4 +1,4 @@
-package com.bluemoon.exception;
+package com.bluemoon.dto.common;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;

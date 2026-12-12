@@ -2,12 +2,13 @@ package com.bluemoon.service;
 
 import com.bluemoon.dto.apartment.ApartmentCreateRequest;
 import com.bluemoon.dto.apartment.ApartmentResponse;
-import com.bluemoon.dto.apartment.ApartmentSummary;
+import com.bluemoon.dto.apartment.ApartmentSummaryResponse;
 import com.bluemoon.dto.apartment.ApartmentUpdateRequest;
 import com.bluemoon.dto.common.PageResponse;
 import com.bluemoon.entity.Apartment;
 import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
+import com.bluemoon.util.Pagination;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -31,20 +32,20 @@ public class ApartmentService {
     public PageResponse<ApartmentResponse> listApartments(
             @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 20) String apartmentCode,
             @NotNull Pageable requested) {
-        return Be1Pagination.toResponse(findApartments(apartmentCode, requested).map(this::toResponse));
+        return Pagination.toResponse(findApartments(apartmentCode, requested).map(this::toResponse));
     }
 
-    public PageResponse<ApartmentSummary> listSummaries(
+    public PageResponse<ApartmentSummaryResponse> listSummaries(
             @Pattern(regexp = "(?sU).*\\S.*") @Size(max = 20) String apartmentCode,
             @NotNull Pageable requested) {
-        return Be1Pagination.toResponse(findApartments(apartmentCode, requested).map(this::toSummary));
+        return Pagination.toResponse(findApartments(apartmentCode, requested).map(this::toSummary));
     }
 
     public ApartmentResponse getApartment(@NotNull @Positive Long id) {
         return toResponse(findApartment(id));
     }
 
-    public ApartmentSummary getSummary(@NotNull @Positive Long id) {
+    public ApartmentSummaryResponse getSummary(@NotNull @Positive Long id) {
         return toSummary(findApartment(id));
     }
 
@@ -90,14 +91,14 @@ public class ApartmentService {
     }
 
     private Page<Apartment> findApartments(String apartmentCode, Pageable requested) {
-        Pageable page = Be1Pagination.byId(requested);
+        Pageable page = Pagination.byId(requested);
         return apartmentCode == null
                 ? apartmentRepository.findAll(page)
                 : apartmentRepository.findByApartmentCode(apartmentCode, page);
     }
 
-    private ApartmentSummary toSummary(Apartment apartment) {
-        return new ApartmentSummary(apartment.getId(), apartment.getApartmentCode(), apartment.getAreaM2());
+    private ApartmentSummaryResponse toSummary(Apartment apartment) {
+        return new ApartmentSummaryResponse(apartment.getId(), apartment.getApartmentCode(), apartment.getAreaM2());
     }
 
     private Apartment findApartment(Long id) {

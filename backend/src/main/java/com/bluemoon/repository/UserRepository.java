@@ -35,6 +35,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Page<User> findByIsActiveFalseAndRoleIsNull(Pageable pageable);
 
+    /** Tài khoản đã được duyệt: có vai trò, đang hoạt động hoặc đã bị khóa. */
+    Page<User> findByRoleIsNotNull(Pageable pageable);
+
     /**
      * Checks whether a user with the given username already exists.
      *

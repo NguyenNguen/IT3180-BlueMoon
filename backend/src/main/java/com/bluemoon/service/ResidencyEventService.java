@@ -20,6 +20,7 @@ import com.bluemoon.repository.ResidencyLogRepository;
 import com.bluemoon.repository.ResidencyMembershipRepository;
 import com.bluemoon.repository.ResidentRepository;
 import com.bluemoon.repository.UserRepository;
+import com.bluemoon.util.Pagination;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -65,14 +66,14 @@ public class ResidencyEventService {
         if (!residentRepository.existsById(residentId)) {
             throw new ResourceNotFoundException("Không tìm thấy hồ sơ cư dân.");
         }
-        return history(logRepository.findByResidentId(residentId, Be1Pagination.withSort(requested, HISTORY_ORDER)));
+        return history(logRepository.findByResidentId(residentId, Pagination.withSort(requested, HISTORY_ORDER)));
     }
 
     public PageResponse<ResidencyEventResponse> listApartmentEvents(@NotNull @Positive Long apartmentId,
                                                                     @NotNull Pageable requested) {
         findApartment(apartmentId);
         return history(logRepository.findByApartmentIdOrDestinationApartmentId(
-                apartmentId, apartmentId, Be1Pagination.withSort(requested, HISTORY_ORDER)));
+                apartmentId, apartmentId, Pagination.withSort(requested, HISTORY_ORDER)));
     }
 
     private PageResponse<ResidencyEventResponse> history(Page<ResidencyLog> page) {
@@ -81,7 +82,7 @@ public class ResidencyEventService {
         Map<Long, ResidencyAbsence> absences = ids.isEmpty() ? Map.of()
                 : absenceRepository.findByIdIn(ids).stream()
                         .collect(Collectors.toMap(ResidencyAbsence::getId, Function.identity()));
-        return Be1Pagination.toResponse(page.map(log -> toResponse(log, absences.get(log.getId()))));
+        return Pagination.toResponse(page.map(log -> toResponse(log, absences.get(log.getId()))));
     }
 
     @Transactional

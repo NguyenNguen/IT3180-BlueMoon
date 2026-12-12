@@ -1,4 +1,4 @@
-package com.bluemoon.config;
+package com.bluemoon.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;

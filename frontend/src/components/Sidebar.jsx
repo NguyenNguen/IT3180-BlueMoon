@@ -1,4 +1,3 @@
-import { ApartmentOutlined } from '@ant-design/icons';
 import { Layout, Menu } from 'antd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { MENU_ITEMS } from '../routes/menuConfig';
@@ -58,20 +57,13 @@ export default function Sidebar({ collapsed, onCollapse }) {
             theme="dark"
         >
             <div className={`sidebar-logo ${collapsed ? 'sidebar-logo-collapsed' : ''}`}>
-                <span
-                    style={{
-                        width: 32,
-                        height: 32,
-                        borderRadius: 8,
-                        background: 'var(--bm-primary)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                    }}
-                >
-                    <ApartmentOutlined style={{ fontSize: 17, color: '#fff' }} />
-                </span>
+                <img
+                    src="/favicon.svg"
+                    alt="BlueMoon"
+                    width={32}
+                    height={32}
+                    style={{ borderRadius: 8, flexShrink: 0 }}
+                />
                 {!collapsed && <span>BlueMoon</span>}
             </div>
             <Menu

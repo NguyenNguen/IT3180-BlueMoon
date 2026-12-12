@@ -9,6 +9,7 @@ import com.bluemoon.exception.DuplicateResourceException;
 import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.exception.UnauthorizedException;
 import com.bluemoon.repository.UserRepository;
+import com.bluemoon.util.BcryptPasswordLength;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

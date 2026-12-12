@@ -1,242 +1,187 @@
-import {
-    CheckCircleOutlined,
-    PlusOutlined,
-    SwapOutlined,
-    UploadOutlined,
-} from '@ant-design/icons';
-import {
-    Button,
-    Card,
-    Col,
-    DatePicker,
-    Form,
-    Input,
-    InputNumber,
-    Modal,
-    Row,
-    Select,
-    Space,
-    Statistic,
-    Table,
-    Tabs,
-    Tag,
-    Typography,
-    Upload,
-    message,
-} from 'antd';
+import { CheckOutlined, DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, TableOutlined } from '@ant-design/icons';
+import { App, Button, Card, Col, DatePicker, Popconfirm, Row, Select, Space, Statistic, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getErrorMessage } from '../api/axiosClient';
+import { getApartmentsOrFallback } from '../api/residencyApi';
+import {
+    createUtilityBill,
+    createUtilityBillsBatch,
+    deleteUtilityBill,
+    getUtilityBills,
+    payUtilityBill,
+    updateUtilityBill,
+} from '../api/utilityBillApi';
+import ApartmentSelect from '../components/ApartmentSelect';
+import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
+import UtilityBillBatchModal from '../components/UtilityBillBatchModal';
+import UtilityBillFormModal from '../components/UtilityBillFormModal';
+import { hasRole } from '../utils/auth';
+import { MONTH_FORMAT } from '../utils/date';
+import { UTILITY_STATUS, UTILITY_TYPE, toOptions } from '../utils/enums';
+import { formatCurrency, formatDateTime } from '../utils/format';
 
-const formatCurrency = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
+const sumBy = (list) => list.reduce((sum, b) => sum + Number(b.amount || 0), 0);
+const TYPE_ORDER = Object.keys(UTILITY_TYPE);
 
-const STATUS_MAP = {
-    UNPAID: { label: 'Chưa thu', color: 'red' },
-    COLLECTED: { label: 'Đã thu', color: 'blue' },
-    TRANSFERRED: { label: 'Đã chuyển công ty', color: 'green' },
-};
-
-const INITIAL_BILLS = [
-    {
-        id: 'u1',
-        type: 'ELECTRIC',
-        apartment: 'A12-04',
-        month: '2026-12',
-        oldIndex: 1240,
-        newIndex: 1420,
-        amount: 540000,
-        status: 'COLLECTED',
-    },
-    {
-        id: 'u2',
-        type: 'ELECTRIC',
-        apartment: 'B05-09',
-        month: '2026-12',
-        oldIndex: 890,
-        newIndex: 1010,
-        amount: 360000,
-        status: 'UNPAID',
-    },
-    {
-        id: 'u3',
-        type: 'WATER',
-        apartment: 'A12-04',
-        month: '2026-12',
-        oldIndex: 310,
-        newIndex: 328,
-        amount: 180000,
-        status: 'TRANSFERRED',
-    },
-    {
-        id: 'u4',
-        type: 'INTERNET',
-        apartment: 'A12-04',
-        month: '2026-12',
-        oldIndex: 0,
-        newIndex: 0,
-        amount: 250000,
-        status: 'COLLECTED',
-    },
-    {
-        id: 'u5',
-        type: 'ELECTRIC',
-        apartment: 'A03-01',
-        month: '2026-12',
-        oldIndex: 510,
-        newIndex: 645,
-        amount: 405000,
-        status: 'TRANSFERRED',
-    },
-    {
-        id: 'u6',
-        type: 'WATER',
-        apartment: 'B05-09',
-        month: '2026-12',
-        oldIndex: 120,
-        newIndex: 132,
-        amount: 120000,
-        status: 'UNPAID',
-    },
-    {
-        id: 'u7',
-        type: 'INTERNET',
-        apartment: 'B09-05',
-        month: '2026-12',
-        oldIndex: 0,
-        newIndex: 0,
-        amount: 320000,
-        status: 'UNPAID',
-    },
-];
-
+/**
+ * Thu hộ điện, nước, internet (Luồng 5). Xem / thêm / sửa / ghi nhận đã nộp: ADMIN, MANAGER, ACCOUNTANT.
+ * Xoá: ADMIN, MANAGER. Hoá đơn đã nộp không sửa / xoá được.
+ */
 export default function UtilityBillsPage() {
-    const [activeTab, setActiveTab] = useState('ELECTRIC');
-    const [monthFilter, setMonthFilter] = useState(dayjs('2026-12'));
-    const [bills, setBills] = useState(INITIAL_BILLS);
-    const [modalOpen, setModalOpen] = useState(false);
+    const { message } = App.useApp();
+    const canDelete = hasRole(['ADMIN', 'MANAGER']);
 
-    const [form] = Form.useForm();
+    const [bills, setBills] = useState([]);
+    const [apartments, setApartments] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [period, setPeriod] = useState(dayjs().startOf('month'));
+    const [filters, setFilters] = useState({});
+    const [modal, setModal] = useState(null); // { bill } | 'batch' | null
 
-    const filteredBills = useMemo(() => {
-        const m = monthFilter ? monthFilter.format('YYYY-MM') : null;
-        return bills.filter((b) => b.type === activeTab && (!m || b.month === m));
-    }, [bills, activeTab, monthFilter]);
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            setBills(
+                await getUtilityBills({
+                    ...filters,
+                    month: period ? period.month() + 1 : undefined,
+                    year: period ? period.year() : undefined,
+                })
+            );
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được danh sách hoá đơn'));
+        } finally {
+            setLoading(false);
+        }
+    }, [filters, period, message]);
 
-    const reconciliation = useMemo(() => {
-        const totalSupplier = filteredBills.reduce((s, b) => s + b.amount, 0);
-        const totalCollected = filteredBills
-            .filter((b) => b.status === 'COLLECTED' || b.status === 'TRANSFERRED')
-            .reduce((s, b) => s + b.amount, 0);
-        const totalTransferred = filteredBills
-            .filter((b) => b.status === 'TRANSFERRED')
-            .reduce((s, b) => s + b.amount, 0);
-        return { totalSupplier, totalCollected, totalTransferred };
-    }, [filteredBills]);
+    useEffect(() => {
+        load();
+    }, [load]);
 
-    const handleAddBill = (values) => {
-        const newBill = {
-            id: String(Date.now()),
-            type: activeTab,
-            apartment: values.apartment.trim(),
-            month: values.month.format('YYYY-MM'),
-            oldIndex: values.oldIndex || 0,
-            newIndex: values.newIndex || 0,
-            amount: values.amount,
-            status: 'UNPAID',
-        };
-        setBills((prev) => [newBill, ...prev]);
-        message.success(`Đã thêm hóa đơn cho căn ${newBill.apartment}`);
-        form.resetFields();
-        setModalOpen(false);
+    useEffect(() => {
+        getApartmentsOrFallback(() =>
+            getUtilityBills().then((list) => list.map((b) => ({ id: b.apartmentId, apartmentCode: b.apartmentCode, ownerName: b.ownerName })))
+        )
+            .then(setApartments)
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được danh sách căn hộ')));
+    }, [message]);
+
+    const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value || undefined }));
+
+    const sorted = useMemo(
+        () =>
+            [...bills].sort(
+                (a, b) =>
+                    b.billingYear - a.billingYear ||
+                    b.billingMonth - a.billingMonth ||
+                    a.apartmentCode.localeCompare(b.apartmentCode) ||
+                    TYPE_ORDER.indexOf(a.utilityType) - TYPE_ORDER.indexOf(b.utilityType)
+            ),
+        [bills]
+    );
+
+    const paid = bills.filter((b) => b.status === 'DA_NOP');
+    const unpaid = bills.filter((b) => b.status !== 'DA_NOP');
+
+    const handleSubmit = async (values) => {
+        const editing = modal?.bill;
+        const saved = editing ? await updateUtilityBill(editing.id, values) : await createUtilityBill(values);
+        message.success(`${editing ? 'Đã cập nhật' : 'Đã thêm'} hoá đơn ${UTILITY_TYPE[saved.utilityType].label.toLowerCase()} căn ${saved.apartmentCode}`);
+        setModal(null);
+        load();
     };
 
-    const handleChangeStatus = (id, nextStatus) => {
-        setBills((prev) => prev.map((b) => (b.id === id ? { ...b, status: nextStatus } : b)));
-        message.success(`Đã cập nhật trạng thái: ${STATUS_MAP[nextStatus].label}`);
+    const handleBatch = async (list) => {
+        const created = await createUtilityBillsBatch(list);
+        message.success(`Đã thêm ${created.length} hoá đơn`);
+        setModal(null);
+        load();
     };
 
-    const handleImportExcel = (file) => {
-        message.success(`Đã import dữ liệu từ file "${file.name}" (mô phỏng)`);
-        return false;
+    const runAction = async (action, successText) => {
+        try {
+            await action();
+            message.success(successText);
+            load();
+        } catch (error) {
+            message.error(getErrorMessage(error));
+        }
     };
 
     const columns = [
         {
             title: 'Căn hộ',
-            dataIndex: 'apartment',
-            key: 'apartment',
-            render: (apt) => <Tag color="blue">{apt}</Tag>,
-        },
-        { title: 'Tháng', dataIndex: 'month', key: 'month' },
-        ...(activeTab !== 'INTERNET'
-            ? [
-                  { title: 'Chỉ số cũ', dataIndex: 'oldIndex', key: 'oldIndex', align: 'right' },
-                  { title: 'Chỉ số mới', dataIndex: 'newIndex', key: 'newIndex', align: 'right' },
-              ]
-            : []),
-        {
-            title: 'Số tiền',
-            dataIndex: 'amount',
-            key: 'amount',
-            align: 'right',
-            render: (v) => <Typography.Text strong>{formatCurrency(v)}</Typography.Text>,
-        },
-        {
-            title: 'Trạng thái',
-            dataIndex: 'status',
-            key: 'status',
-            render: (s) => <Tag color={STATUS_MAP[s]?.color}>{STATUS_MAP[s]?.label}</Tag>,
-        },
-        {
-            title: 'Cập nhật trạng thái',
-            key: 'actions',
-            width: 220,
-            render: (_, record) => (
-                <Space size="small">
-                    {record.status === 'UNPAID' && (
-                        <Button
-                            size="small"
-                            type="primary"
-                            icon={<CheckCircleOutlined />}
-                            onClick={() => handleChangeStatus(record.id, 'COLLECTED')}
-                        >
-                            Đã thu
-                        </Button>
+            dataIndex: 'apartmentCode',
+            width: 170,
+            render: (code, b) => (
+                <div>
+                    <Typography.Text strong>{code}</Typography.Text>
+                    {b.ownerName && (
+                        <div>
+                            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                {b.ownerName}
+                            </Typography.Text>
+                        </div>
                     )}
-                    {record.status === 'COLLECTED' && (
-                        <Button
-                            size="small"
-                            icon={<SwapOutlined />}
-                            onClick={() => handleChangeStatus(record.id, 'TRANSFERRED')}
-                        >
-                            Chuyển công ty
-                        </Button>
-                    )}
-                </Space>
+                </div>
             ),
+        },
+        { title: 'Dịch vụ', dataIndex: 'utilityType', width: 110, render: (v) => <EnumTag map={UTILITY_TYPE} value={v} /> },
+        {
+            title: 'Kỳ',
+            key: 'period',
+            width: 90,
+            render: (_, b) => `${String(b.billingMonth).padStart(2, '0')}/${b.billingYear}`,
+        },
+        { title: 'Số tiền', dataIndex: 'amount', width: 140, align: 'right', render: formatCurrency },
+        { title: 'Trạng thái', dataIndex: 'status', width: 110, render: (v) => <EnumTag map={UTILITY_STATUS} value={v} /> },
+        { title: 'Ngày nộp', dataIndex: 'paymentDate', width: 150, render: (v) => formatDateTime(v) || '—' },
+        {
+            title: 'Thao tác',
+            key: 'actions',
+            width: 150,
+            render: (_, b) =>
+                b.status === 'DA_NOP' ? null : (
+                    <Space size="small">
+                        <Popconfirm
+                            title={`Ghi nhận căn ${b.apartmentCode} đã nộp ${formatCurrency(b.amount)}?`}
+                            onConfirm={() => runAction(() => payUtilityBill(b.id), `Đã ghi nhận căn ${b.apartmentCode} đã nộp`)}
+                            okText="Đã nộp"
+                            cancelText="Huỷ"
+                        >
+                            <Button type="text" icon={<CheckOutlined />} title="Ghi nhận đã nộp" style={{ color: '#3f8600' }} />
+                        </Popconfirm>
+                        <Button type="text" icon={<EditOutlined />} title="Sửa" onClick={() => setModal({ bill: b })} />
+                        {canDelete && (
+                            <Popconfirm
+                                title="Xoá hoá đơn này?"
+                                onConfirm={() => runAction(() => deleteUtilityBill(b.id), 'Đã xoá hoá đơn')}
+                                okText="Xoá"
+                                okButtonProps={{ danger: true }}
+                                cancelText="Huỷ"
+                            >
+                                <Button type="text" danger icon={<DeleteOutlined />} title="Xoá" />
+                            </Popconfirm>
+                        )}
+                    </Space>
+                ),
         },
     ];
 
     return (
         <>
             <PageHeader
-                title="Thu hộ Điện, Nước, Internet"
+                title="Thu hộ điện, nước, internet"
                 extra={
                     <Space wrap>
-                        <Upload accept=".xlsx,.xls,.csv" showUploadList={false} beforeUpload={handleImportExcel}>
-                            <Button icon={<UploadOutlined />}>Import Excel</Button>
-                        </Upload>
-                        <Button
-                            type="primary"
-                            icon={<PlusOutlined />}
-                            onClick={() => {
-                                form.resetFields();
-                                form.setFieldsValue({ month: monthFilter || dayjs() });
-                                setModalOpen(true);
-                            }}
-                        >
-                            Nhập hóa đơn
+                        <Button icon={<TableOutlined />} onClick={() => setModal('batch')}>
+                            Nhập hàng loạt
+                        </Button>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ bill: null })}>
+                            Thêm hoá đơn
                         </Button>
                     </Space>
                 }
@@ -245,124 +190,92 @@ export default function UtilityBillsPage() {
             <Row gutter={16} style={{ marginBottom: 16 }}>
                 <Col xs={24} sm={8}>
                     <Card size="small">
+                        <Statistic title={`Tổng hoá đơn (${bills.length})`} value={sumBy(bills)} formatter={formatCurrency} />
+                    </Card>
+                </Col>
+                <Col xs={24} sm={8}>
+                    <Card size="small">
                         <Statistic
-                            title="Tổng phải nộp nhà cung cấp"
-                            value={reconciliation.totalSupplier}
-                            formatter={(v) => formatCurrency(v)}
+                            title={`Đã thu (${paid.length})`}
+                            value={sumBy(paid)}
+                            formatter={formatCurrency}
+                            styles={{ content: { color: '#3f8600' } }}
                         />
                     </Card>
                 </Col>
                 <Col xs={24} sm={8}>
                     <Card size="small">
                         <Statistic
-                            title="Tổng đã thu hộ trong tháng"
-                            value={reconciliation.totalCollected}
-                            formatter={(v) => formatCurrency(v)}
-                            valueStyle={{ color: '#1677ff' }}
-                        />
-                    </Card>
-                </Col>
-                <Col xs={24} sm={8}>
-                    <Card size="small">
-                        <Statistic
-                            title="Đã chuyển cho công ty"
-                            value={reconciliation.totalTransferred}
-                            formatter={(v) => formatCurrency(v)}
-                            valueStyle={{ color: '#3f8600' }}
+                            title={`Chưa thu (${unpaid.length})`}
+                            value={sumBy(unpaid)}
+                            formatter={formatCurrency}
+                            styles={{ content: { color: '#cf1322' } }}
                         />
                     </Card>
                 </Col>
             </Row>
 
             <Card>
-                <Space style={{ marginBottom: 12, justifyContent: 'space-between', width: '100%' }} wrap>
-                    <Tabs
-                        activeKey={activeTab}
-                        onChange={setActiveTab}
-                        items={[
-                            { key: 'ELECTRIC', label: 'Điện' },
-                            { key: 'WATER', label: 'Nước' },
-                            { key: 'INTERNET', label: 'Internet' },
-                        ]}
-                        style={{ marginBottom: 0 }}
-                    />
+                <Space wrap style={{ marginBottom: 16 }}>
                     <DatePicker
                         picker="month"
-                        value={monthFilter}
-                        onChange={setMonthFilter}
-                        format="MM/YYYY"
-                        allowClear
-                        placeholder="Chọn tháng"
+                        format={MONTH_FORMAT}
+                        value={period}
+                        onChange={setPeriod}
+                        placeholder="Mọi kỳ"
+                        style={{ width: 130 }}
                     />
+                    <Select
+                        placeholder="Dịch vụ"
+                        allowClear
+                        value={filters.utilityType}
+                        onChange={setFilter('utilityType')}
+                        options={toOptions(UTILITY_TYPE)}
+                        style={{ width: 130 }}
+                    />
+                    <Select
+                        placeholder="Trạng thái"
+                        allowClear
+                        value={filters.status}
+                        onChange={setFilter('status')}
+                        options={toOptions(UTILITY_STATUS)}
+                        style={{ width: 130 }}
+                    />
+                    <ApartmentSelect
+                        apartments={apartments}
+                        allowClear
+                        placeholder="Căn hộ"
+                        value={filters.apartmentId}
+                        onChange={setFilter('apartmentId')}
+                        style={{ width: 220 }}
+                    />
+                    <Button icon={<ReloadOutlined />} onClick={load} />
                 </Space>
 
                 <Table
                     rowKey="id"
-                    dataSource={filteredBills}
+                    loading={loading}
+                    dataSource={sorted}
                     columns={columns}
-                    pagination={{ pageSize: 8 }}
+                    pagination={{ pageSize: 10, showTotal: (total) => `${total} hoá đơn`, hideOnSinglePage: true }}
+                    scroll={{ x: 900 }}
                 />
             </Card>
 
-            <Modal
-                title={`Nhập hóa đơn ${
-                    activeTab === 'ELECTRIC' ? 'Điện' : activeTab === 'WATER' ? 'Nước' : 'Internet'
-                }`}
-                open={modalOpen}
-                onCancel={() => setModalOpen(false)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={form} layout="vertical" onFinish={handleAddBill}>
-                    <Space style={{ width: '100%' }} size={12}>
-                        <Form.Item
-                            name="apartment"
-                            label="Căn hộ"
-                            rules={[{ required: true, whitespace: true, message: 'Nhập mã căn' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <Input placeholder="VD: A12-04" />
-                        </Form.Item>
-                        <Form.Item
-                            name="month"
-                            label="Tháng"
-                            rules={[{ required: true, message: 'Chọn tháng' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} />
-                        </Form.Item>
-                    </Space>
-                    {activeTab !== 'INTERNET' && (
-                        <Space style={{ width: '100%' }} size={12}>
-                            <Form.Item name="oldIndex" label="Chỉ số cũ" style={{ flex: 1 }}>
-                                <InputNumber min={0} style={{ width: '100%' }} />
-                            </Form.Item>
-                            <Form.Item name="newIndex" label="Chỉ số mới" style={{ flex: 1 }}>
-                                <InputNumber min={0} style={{ width: '100%' }} />
-                            </Form.Item>
-                        </Space>
-                    )}
-                    <Form.Item
-                        name="amount"
-                        label="Số tiền theo thông báo (VNĐ)"
-                        rules={[{ required: true, message: 'Vui lòng nhập số tiền' }]}
-                    >
-                        <InputNumber
-                            min={0}
-                            step={10000}
-                            style={{ width: '100%' }}
-                            formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}
-                            parser={(v) => v?.replace(/\$\s?|(,*)/g, '')}
-                        />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setModalOpen(false)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            Lưu hóa đơn
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
+            <UtilityBillFormModal
+                open={Boolean(modal) && modal !== 'batch'}
+                bill={modal?.bill ?? null}
+                apartments={apartments}
+                onCancel={() => setModal(null)}
+                onSubmit={handleSubmit}
+            />
+
+            <UtilityBillBatchModal
+                open={modal === 'batch'}
+                apartments={apartments}
+                onCancel={() => setModal(null)}
+                onSubmit={handleBatch}
+            />
         </>
     );
 }

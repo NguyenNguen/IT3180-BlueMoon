@@ -6,7 +6,7 @@ const parser = (value) => value?.replace(/\./g, '') ?? '';
 
 /**
  * Ô nhập số tiền VNĐ, có dấu chấm ngăn cách hàng nghìn.
- * Giới hạn theo cột DECIMAL(12, 2) trong schema.sql. Dùng được trong <Form.Item>.
+ * Giới hạn theo cột DECIMAL(12, 2) trong bluemoon_schema.sql. Dùng được trong <Form.Item>.
  */
 export default function MoneyInput(props) {
     return (

@@ -113,8 +113,8 @@ sequenceDiagram
 
 ## Kiểm thử tích hợp
 
-Nạp schema và seed hiện hành vào [DB fixture MySQL riêng](residency-flow.md#chạy-kiểm-thử) rồi đặt `BLUEMOON_FLOW_TEST_DB` bằng tên DB fixture. Chạy từ `backend`.
+Nạp schema và seed hiện hành vào [DB fixture MySQL riêng](flow2-residency.md#chạy-kiểm-thử) rồi đặt `BLUEMOON_FLOW_TEST_DB` bằng tên DB fixture. Chạy từ `backend`.
 
 ~~~powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=FeeManagementFlowTests,PaymentFlowTests,Flows234HttpTests' test
+.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=FeeManagementFlowTests,PaymentFlowTests,ResidencyFeePaymentHttpTests' test
 ~~~

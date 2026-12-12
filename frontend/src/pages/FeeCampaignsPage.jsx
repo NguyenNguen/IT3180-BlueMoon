@@ -1,23 +1,13 @@
+import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import {
-    CalendarOutlined,
-    CheckCircleOutlined,
-    EditOutlined,
-    EyeOutlined,
-    LockOutlined,
-    PlusOutlined,
-    PrinterOutlined,
-} from '@ant-design/icons';
-import {
+    App,
     Button,
     Card,
     Col,
     DatePicker,
     Drawer,
-    Form,
-    Input,
-    Modal,
+    Empty,
     Popconfirm,
-    Radio,
     Row,
     Select,
     Space,
@@ -25,148 +15,233 @@ import {
     Table,
     Tag,
     Typography,
-    message,
 } from 'antd';
-import dayjs from 'dayjs';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { getErrorMessage } from '../api/axiosClient';
+import {
+    createFeeCampaign,
+    deleteFeeCampaign,
+    generatePayments,
+    getCampaignPayments,
+    getFeeCampaigns,
+    getFeeTypes,
+    updateFeeCampaign,
+} from '../api/feeApi';
+import EnumTag from '../components/EnumTag';
+import FeeCampaignFormModal from '../components/FeeCampaignFormModal';
 import PageHeader from '../components/PageHeader';
+import { hasRole } from '../utils/auth';
+import { FEE_CATEGORY, PAYMENT_STATUS, VEHICLE_TYPE } from '../utils/enums';
+import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
 
-const formatCurrency = (val) =>
-    new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val);
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: `Tháng ${i + 1}` }));
 
-const FEE_TYPES = [
-    { id: 'f1', name: 'Phí dịch vụ chung cư', calcMethod: 'PER_SQM', unitPrice: 5000 },
-    { id: 'f2', name: 'Phí quản lý vận hành', calcMethod: 'PER_SQM', unitPrice: 7000 },
-    { id: 'f3', name: 'Phí gửi xe tháng', calcMethod: 'PER_VEHICLE', unitPrice: 100000 },
-    { id: 'f4', name: 'Quỹ vì người nghèo', calcMethod: 'FREE_AMOUNT', unitPrice: 0 },
-];
+const formatPeriod = (c) =>
+    c.billingMonth ? `${String(c.billingMonth).padStart(2, '0')}/${c.billingYear}` : `Năm ${c.billingYear}`;
 
-const APARTMENTS = [
-    { code: 'A12-04', owner: 'Nguyễn Văn Hùng', area: 78.5, vehicles: 2 },
-    { code: 'B05-09', owner: 'Trần Thị Mai', area: 64.0, vehicles: 1 },
-    { code: 'A08-02', owner: 'Lê Hoàng Nam', area: 92.0, vehicles: 2 },
-    { code: 'C11-06', owner: 'Phạm Minh Tuấn', area: 55.5, vehicles: 1 },
-];
+const sumBy = (list, key) => list.reduce((sum, item) => sum + Number(item[key] || 0), 0);
 
-const INITIAL_CAMPAIGNS = [
-    {
-        id: 'cp1',
-        name: 'Phí quản lý tháng 12/2026',
-        feeTypeName: 'Phí quản lý vận hành',
-        period: '2026-12',
-        deadline: '2026-12-20',
-        status: 'OPEN',
-        items: [
-            { key: '1', apartment: 'A12-04', owner: 'Nguyễn Văn Hùng', amountDue: 549500, amountPaid: 549500, paid: true },
-            { key: '2', apartment: 'B05-09', owner: 'Trần Thị Mai', amountDue: 448000, amountPaid: 448000, paid: true },
-            { key: '3', apartment: 'A08-02', owner: 'Lê Hoàng Nam', amountDue: 644000, amountPaid: 0, paid: false },
-            { key: '4', apartment: 'C11-06', owner: 'Phạm Minh Tuấn', amountDue: 388500, amountPaid: 0, paid: false },
-        ],
-    },
-    {
-        id: 'cp2',
-        name: 'Phí dịch vụ tháng 11/2026',
-        feeTypeName: 'Phí dịch vụ chung cư',
-        period: '2026-11',
-        deadline: '2026-11-25',
-        status: 'CLOSED',
-        items: [
-            { key: '1', apartment: 'A12-04', owner: 'Nguyễn Văn Hùng', amountDue: 392500, amountPaid: 392500, paid: true },
-            { key: '2', apartment: 'B05-09', owner: 'Trần Thị Mai', amountDue: 320000, amountPaid: 320000, paid: true },
-        ],
-    },
-];
+/** Nút sinh công nợ: đợt tự nguyện không sinh nợ (backend trả 400). */
+function GenerateButton({ campaign, onGenerate, label, ...props }) {
+    if (campaign.feeCategory === 'TU_NGUYEN') return null;
+    return (
+        <Popconfirm
+            title="Sinh công nợ cho đợt thu này?"
+            description="Tạo khoản phải nộp cho các căn đang ở. Căn đã có công nợ trong đợt sẽ được bỏ qua."
+            onConfirm={() => onGenerate(campaign)}
+            okText="Sinh công nợ"
+            cancelText="Huỷ"
+        >
+            <Button icon={<ThunderboltOutlined />} title="Sinh công nợ" {...props}>
+                {label}
+            </Button>
+        </Popconfirm>
+    );
+}
 
+/** Chi tiết đợt thu: danh sách công nợ của từng căn (GET /payments?campaignId=). */
+function CampaignDetailDrawer({ campaign, reloadKey, onClose, onGenerate }) {
+    const { message } = App.useApp();
+    const [payments, setPayments] = useState([]);
+    const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!campaign) return;
+        setLoading(true);
+        getCampaignPayments(campaign.id)
+            .then(setPayments)
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được công nợ của đợt thu')))
+            .finally(() => setLoading(false));
+    }, [campaign, reloadKey, message]);
+
+    const totalDue = sumBy(payments, 'amountDue');
+    const totalPaid = sumBy(payments, 'amountPaid');
+    const isVoluntary = campaign?.feeCategory === 'TU_NGUYEN';
+
+    return (
+        <Drawer
+            title={campaign?.title}
+            open={Boolean(campaign)}
+            onClose={onClose}
+            size="large"
+            extra={campaign && <GenerateButton campaign={campaign} onGenerate={onGenerate} type="primary" label="Sinh công nợ" />}
+        >
+            {campaign && (
+                <>
+                    <Typography.Paragraph type="secondary">
+                        {campaign.feeTypeName} · Kỳ {formatPeriod(campaign)} · Hạn nộp{' '}
+                        {campaign.dueDate ? formatDate(campaign.dueDate) : 'không giới hạn'}
+                        {!isVoluntary && ` · Đơn giá chốt ${formatCurrency(campaign.unitPrice)}`}
+                    </Typography.Paragraph>
+                    <Row gutter={16} style={{ marginBottom: 20 }}>
+                        {!isVoluntary && (
+                            <Col span={8}>
+                                <Card size="small">
+                                    <Statistic title="Tổng phải thu" value={totalDue} formatter={formatCurrency} />
+                                </Card>
+                            </Col>
+                        )}
+                        <Col span={8}>
+                            <Card size="small">
+                                <Statistic
+                                    title={isVoluntary ? 'Tổng đóng góp' : 'Đã thu'}
+                                    value={totalPaid}
+                                    formatter={formatCurrency}
+                                    styles={{ content: { color: '#3f8600' } }}
+                                />
+                            </Card>
+                        </Col>
+                        {!isVoluntary && (
+                            <Col span={8}>
+                                <Card size="small">
+                                    <Statistic
+                                        title="Còn thiếu"
+                                        value={Math.max(totalDue - totalPaid, 0)}
+                                        formatter={formatCurrency}
+                                        styles={{ content: { color: '#cf1322' } }}
+                                    />
+                                </Card>
+                            </Col>
+                        )}
+                    </Row>
+                    <Table
+                        rowKey="id"
+                        size="small"
+                        loading={loading}
+                        dataSource={payments}
+                        pagination={{ pageSize: 10 }}
+                        locale={{
+                            emptyText: (
+                                <Empty
+                                    description={
+                                        isVoluntary ? 'Chưa có hộ nào đóng góp' : 'Chưa sinh công nợ cho đợt này'
+                                    }
+                                />
+                            ),
+                        }}
+                        columns={[
+                            { title: 'Căn hộ', dataIndex: 'apartmentCode' },
+                            ...(isVoluntary
+                                ? []
+                                : [{ title: 'Phải nộp', dataIndex: 'amountDue', align: 'right', render: formatCurrency }]),
+                            { title: 'Đã nộp', dataIndex: 'amountPaid', align: 'right', render: formatCurrency },
+                            { title: 'Trạng thái', dataIndex: 'status', render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
+                            { title: 'Ngày nộp', dataIndex: 'paymentDate', render: formatDateTime },
+                        ]}
+                    />
+                </>
+            )}
+        </Drawer>
+    );
+}
+
+/**
+ * Quản lý đợt thu (Luồng 3B). Xem / tạo / sửa / sinh công nợ: ADMIN, MANAGER, ACCOUNTANT. Xoá: ADMIN, MANAGER.
+ */
 export default function FeeCampaignsPage() {
-    const [campaigns, setCampaigns] = useState(INITIAL_CAMPAIGNS);
-    const [monthFilter, setMonthFilter] = useState(null);
-    const [statusFilter, setStatusFilter] = useState(undefined);
+    const { message } = App.useApp();
+    const canDelete = hasRole(['ADMIN', 'MANAGER']);
 
-    const [createOpen, setCreateOpen] = useState(false);
-    const [detailCampaign, setDetailCampaign] = useState(null);
-    const [editDeadlineCampaign, setEditDeadlineCampaign] = useState(null);
+    const [campaigns, setCampaigns] = useState([]);
+    const [feeTypes, setFeeTypes] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [filters, setFilters] = useState({ year: undefined, month: undefined, feeTypeId: undefined });
+    const [modal, setModal] = useState({ open: false, campaign: null });
+    const [detail, setDetail] = useState(null);
+    const [detailReloadKey, setDetailReloadKey] = useState(0);
 
-    const [createForm] = Form.useForm();
-    const [deadlineForm] = Form.useForm();
-    const scope = Form.useWatch('scope', createForm);
+    const loadCampaigns = useCallback(async () => {
+        setLoading(true);
+        try {
+            setCampaigns(await getFeeCampaigns(filters));
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không tải được danh sách đợt thu'));
+        } finally {
+            setLoading(false);
+        }
+    }, [filters, message]);
 
-    const filteredCampaigns = useMemo(() => {
-        return campaigns.filter((c) => {
-            const matchMonth = !monthFilter || c.period === monthFilter.format('YYYY-MM');
-            const matchStatus = !statusFilter || c.status === statusFilter;
-            return matchMonth && matchStatus;
-        });
-    }, [campaigns, monthFilter, statusFilter]);
+    useEffect(() => {
+        loadCampaigns();
+    }, [loadCampaigns]);
 
-    const handleCreateCampaign = (values) => {
-        const fee = FEE_TYPES.find((f) => f.id === values.feeTypeId);
-        const targetApartments =
-            values.scope === 'SELECTED'
-                ? APARTMENTS.filter((a) => (values.apartments || []).includes(a.code))
-                : APARTMENTS;
+    useEffect(() => {
+        getFeeTypes()
+            .then(setFeeTypes)
+            .catch((error) => message.error(getErrorMessage(error, 'Không tải được danh mục khoản thu')));
+    }, [message]);
 
-        const generatedItems = targetApartments.map((apt, idx) => {
-            let amountDue = 0;
-            if (fee.calcMethod === 'PER_SQM') amountDue = Math.round(fee.unitPrice * apt.area);
-            else if (fee.calcMethod === 'PER_VEHICLE') amountDue = fee.unitPrice * apt.vehicles;
-            return {
-                key: String(idx + 1),
-                apartment: apt.code,
-                owner: apt.owner,
-                amountDue,
-                amountPaid: 0,
-                paid: false,
-            };
-        });
+    const feeTypeFilterOptions = useMemo(() => feeTypes.map((f) => ({ value: f.id, label: f.name })), [feeTypes]);
+    const sortedCampaigns = useMemo(
+        () =>
+            [...campaigns].sort(
+                (a, b) => b.billingYear - a.billingYear || (b.billingMonth ?? 0) - (a.billingMonth ?? 0) || b.id - a.id
+            ),
+        [campaigns]
+    );
 
-        const periodStr = values.period.format('YYYY-MM');
-        const newCampaign = {
-            id: String(Date.now()),
-            name: values.name?.trim() || `${fee.name} (${values.period.format('MM/YYYY')})`,
-            feeTypeName: fee.name,
-            period: periodStr,
-            deadline: values.deadline.format('YYYY-MM-DD'),
-            status: 'OPEN',
-            items: generatedItems,
-        };
+    const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value ?? undefined }));
+    const closeModal = () => setModal({ open: false, campaign: null });
 
-        setCampaigns((prev) => [newCampaign, ...prev]);
-        message.success(`Đã tạo đợt thu và sinh danh sách phải nộp cho ${generatedItems.length} hộ`);
-        createForm.resetFields();
-        setCreateOpen(false);
+    const handleSubmit = async (data) => {
+        const editing = modal.campaign;
+        const saved = editing ? await updateFeeCampaign(editing.id, data) : await createFeeCampaign(data);
+        message.success(editing ? `Đã cập nhật đợt thu "${saved.title}"` : `Đã tạo đợt thu "${saved.title}"`);
+        closeModal();
+        if (detail?.id === saved.id) setDetail(saved);
+        loadCampaigns();
     };
 
-    const handleCloseCampaign = (id) => {
-        setCampaigns((prev) =>
-            prev.map((c) => (c.id === id ? { ...c, status: 'CLOSED' } : c))
-        );
-        message.success('Đã đóng đợt thu');
+    const handleGenerate = async (campaign) => {
+        try {
+            const result = await generatePayments(campaign.id);
+            const skipped = result.skippedCount ? `, bỏ qua ${result.skippedCount} căn đã có công nợ` : '';
+            message.success(`${result.message}${skipped}`);
+            setDetailReloadKey((k) => k + 1);
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không sinh được công nợ'));
+        }
     };
 
-    const handleSaveDeadline = (values) => {
-        const newDate = values.deadline.format('YYYY-MM-DD');
-        setCampaigns((prev) =>
-            prev.map((c) => (c.id === editDeadlineCampaign.id ? { ...c, deadline: newDate } : c))
-        );
-        message.success(`Đã cập nhật hạn nộp thành ${newDate}`);
-        setEditDeadlineCampaign(null);
-    };
-
-    const handlePrintNotice = (campaign) => {
-        const unpaid = campaign.items.filter((i) => !i.paid);
-        message.success(
-            `Đã xuất thông báo thu tiền "${campaign.name}" cho ${unpaid.length} hộ chưa nộp`
-        );
+    const handleDelete = async (campaign) => {
+        try {
+            await deleteFeeCampaign(campaign.id);
+            message.success(`Đã xoá đợt thu "${campaign.title}"`);
+            loadCampaigns();
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không xoá được đợt thu'));
+        }
     };
 
     const columns = [
         {
-            title: 'Tên đợt thu',
-            dataIndex: 'name',
-            key: 'name',
-            render: (text, record) => (
+            title: 'Đợt thu',
+            dataIndex: 'title',
+            render: (title, record) => (
                 <div>
-                    <Typography.Text strong>{text}</Typography.Text>
+                    <Typography.Link strong onClick={() => setDetail(record)}>
+                        {title}
+                    </Typography.Link>
                     <div>
                         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                             Khoản thu: {record.feeTypeName}
@@ -176,98 +251,64 @@ export default function FeeCampaignsPage() {
             ),
         },
         {
-            title: 'Kỳ thu',
-            dataIndex: 'period',
-            key: 'period',
-            render: (p) => dayjs(p).format('MM/YYYY'),
-        },
-        {
-            title: 'Thời hạn',
-            dataIndex: 'deadline',
-            key: 'deadline',
-            render: (d) => <Tag icon={<CalendarOutlined />}>{d}</Tag>,
-        },
-        {
-            title: 'Tiến độ',
-            key: 'progress',
-            render: (_, record) => {
-                const paidCount = record.items.filter((i) => i.paid).length;
-                return `${paidCount}/${record.items.length} hộ`;
-            },
-        },
-        {
-            title: 'Trạng thái',
-            dataIndex: 'status',
-            key: 'status',
-            render: (s) => (
-                <Tag color={s === 'OPEN' ? 'green' : 'default'}>
-                    {s === 'OPEN' ? 'Đang thu' : 'Đã đóng'}
-                </Tag>
+            title: 'Nhóm phí',
+            dataIndex: 'feeCategory',
+            width: 170,
+            render: (value, record) => (
+                <Space size={4} wrap>
+                    <EnumTag map={FEE_CATEGORY} value={value} />
+                    {record.parkingVehicleType && <Tag>{VEHICLE_TYPE[record.parkingVehicleType]?.label}</Tag>}
+                </Space>
             ),
         },
+        { title: 'Kỳ thu', key: 'period', width: 110, render: (_, record) => formatPeriod(record) },
+        {
+            title: 'Đơn giá chốt',
+            dataIndex: 'unitPrice',
+            width: 140,
+            align: 'right',
+            render: (value, record) =>
+                record.feeCategory === 'TU_NGUYEN' ? <Typography.Text type="secondary">Tuỳ tâm</Typography.Text> : formatCurrency(value),
+        },
+        {
+            title: 'Thời gian thu',
+            key: 'dates',
+            width: 200,
+            render: (_, record) => `${formatDate(record.startDate)} → ${record.dueDate ? formatDate(record.dueDate) : '…'}`,
+        },
+        { title: 'Người tạo', dataIndex: 'createdByName', width: 150 },
         {
             title: 'Thao tác',
             key: 'actions',
-            width: 180,
+            width: 160,
             render: (_, record) => (
                 <Space size="small">
-                    <Button
-                        type="text"
-                        icon={<EyeOutlined />}
-                        title="Chi tiết đợt thu"
-                        onClick={() => setDetailCampaign(record)}
-                    />
-                    {record.status === 'OPEN' && (
-                        <>
-                            <Button
-                                type="text"
-                                icon={<EditOutlined />}
-                                title="Sửa thời hạn"
-                                onClick={() => {
-                                    setEditDeadlineCampaign(record);
-                                    deadlineForm.setFieldsValue({ deadline: dayjs(record.deadline) });
-                                }}
-                            />
-                            <Popconfirm
-                                title="Đóng đợt thu này?"
-                                onConfirm={() => handleCloseCampaign(record.id)}
-                                okText="Đóng"
-                                cancelText="Hủy"
-                            >
-                                <Button type="text" danger icon={<LockOutlined />} title="Đóng đợt thu" />
-                            </Popconfirm>
-                        </>
+                    <Button type="text" icon={<EyeOutlined />} title="Chi tiết" onClick={() => setDetail(record)} />
+                    <Button type="text" icon={<EditOutlined />} title="Sửa" onClick={() => setModal({ open: true, campaign: record })} />
+                    <GenerateButton campaign={record} onGenerate={handleGenerate} type="text" />
+                    {canDelete && (
+                        <Popconfirm
+                            title={`Xoá đợt thu "${record.title}"?`}
+                            description="Chỉ xoá được đợt chưa sinh công nợ."
+                            onConfirm={() => handleDelete(record)}
+                            okText="Xoá"
+                            okButtonProps={{ danger: true }}
+                            cancelText="Huỷ"
+                        >
+                            <Button type="text" danger icon={<DeleteOutlined />} title="Xoá" />
+                        </Popconfirm>
                     )}
                 </Space>
             ),
         },
     ];
 
-    const detailStats = useMemo(() => {
-        if (!detailCampaign) return { totalDue: 0, totalPaid: 0, remaining: 0 };
-        const totalDue = detailCampaign.items.reduce((sum, i) => sum + i.amountDue, 0);
-        const totalPaid = detailCampaign.items.reduce((sum, i) => sum + i.amountPaid, 0);
-        return { totalDue, totalPaid, remaining: Math.max(totalDue - totalPaid, 0) };
-    }, [detailCampaign]);
-
     return (
         <>
             <PageHeader
                 title="Quản lý đợt thu"
                 extra={
-                    <Button
-                        type="primary"
-                        icon={<PlusOutlined />}
-                        onClick={() => {
-                            createForm.resetFields();
-                            createForm.setFieldsValue({
-                                scope: 'ALL',
-                                period: dayjs(),
-                                deadline: dayjs().add(15, 'day'),
-                            });
-                            setCreateOpen(true);
-                        }}
-                    >
+                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, campaign: null })}>
                         Tạo đợt thu
                     </Button>
                 }
@@ -276,229 +317,55 @@ export default function FeeCampaignsPage() {
             <Card>
                 <Space wrap style={{ marginBottom: 16 }}>
                     <DatePicker
-                        picker="month"
-                        placeholder="Lọc theo tháng"
-                        value={monthFilter}
-                        onChange={setMonthFilter}
-                        format="MM/YYYY"
+                        picker="year"
+                        placeholder="Năm"
                         allowClear
+                        onChange={(value) => setFilter('year')(value?.year())}
+                        style={{ width: 120 }}
                     />
                     <Select
-                        placeholder="Trạng thái"
+                        placeholder="Tháng"
                         allowClear
-                        value={statusFilter}
-                        onChange={setStatusFilter}
-                        style={{ width: 160 }}
-                        options={[
-                            { value: 'OPEN', label: 'Đang thu' },
-                            { value: 'CLOSED', label: 'Đã đóng' },
-                        ]}
+                        value={filters.month}
+                        onChange={setFilter('month')}
+                        options={MONTH_OPTIONS}
+                        style={{ width: 120 }}
+                    />
+                    <Select
+                        placeholder="Khoản thu"
+                        allowClear
+                        showSearch={{ optionFilterProp: 'label' }}
+                        value={filters.feeTypeId}
+                        onChange={setFilter('feeTypeId')}
+                        options={feeTypeFilterOptions}
+                        style={{ width: 240 }}
                     />
                 </Space>
 
                 <Table
                     rowKey="id"
-                    dataSource={filteredCampaigns}
+                    loading={loading}
+                    dataSource={sortedCampaigns}
                     columns={columns}
-                    pagination={{ pageSize: 8 }}
+                    pagination={{ pageSize: 10 }}
+                    scroll={{ x: 1000 }}
                 />
             </Card>
 
-            {/* Modal Tạo đợt thu */}
-            <Modal
-                title="Tạo đợt thu mới"
-                open={createOpen}
-                onCancel={() => setCreateOpen(false)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={createForm} layout="vertical" onFinish={handleCreateCampaign}>
-                    <Form.Item
-                        name="feeTypeId"
-                        label="Khoản thu"
-                        rules={[{ required: true, message: 'Vui lòng chọn khoản thu' }]}
-                    >
-                        <Select
-                            placeholder="Chọn khoản thu"
-                            options={FEE_TYPES.map((f) => ({
-                                value: f.id,
-                                label: `${f.name} (${
-                                    f.calcMethod === 'FREE_AMOUNT'
-                                        ? 'Tự do'
-                                        : formatCurrency(f.unitPrice)
-                                })`,
-                            }))}
-                        />
-                    </Form.Item>
-                    <Form.Item name="name" label="Tên đợt thu (để trống sẽ tự đặt theo kỳ)">
-                        <Input placeholder="VD: Phí quản lý tháng 12/2026" />
-                    </Form.Item>
-                    <Space style={{ width: '100%' }} size={12}>
-                        <Form.Item
-                            name="period"
-                            label="Kỳ thu (Tháng/Năm)"
-                            rules={[{ required: true, message: 'Chọn kỳ thu' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker picker="month" format="MM/YYYY" style={{ width: '100%' }} />
-                        </Form.Item>
-                        <Form.Item
-                            name="deadline"
-                            label="Thời hạn nộp"
-                            rules={[{ required: true, message: 'Chọn thời hạn' }]}
-                            style={{ flex: 1 }}
-                        >
-                            <DatePicker format="YYYY-MM-DD" style={{ width: '100%' }} />
-                        </Form.Item>
-                    </Space>
-                    <Form.Item name="scope" label="Phạm vi áp dụng">
-                        <Radio.Group>
-                            <Radio value="ALL">Tất cả hộ ({APARTMENTS.length} hộ)</Radio>
-                            <Radio value="SELECTED">Chọn hộ cụ thể</Radio>
-                        </Radio.Group>
-                    </Form.Item>
-                    {scope === 'SELECTED' && (
-                        <Form.Item
-                            name="apartments"
-                            label="Chọn căn hộ"
-                            rules={[{ required: true, message: 'Vui lòng chọn ít nhất 1 căn hộ' }]}
-                        >
-                            <Select
-                                mode="multiple"
-                                placeholder="Chọn các căn hộ áp dụng"
-                                options={APARTMENTS.map((a) => ({
-                                    value: a.code,
-                                    label: `${a.code} - ${a.owner} (${a.area} m²)`,
-                                }))}
-                            />
-                        </Form.Item>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setCreateOpen(false)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            Tạo & Sinh danh sách phải nộp
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
+            <FeeCampaignFormModal
+                open={modal.open}
+                campaign={modal.campaign}
+                feeTypes={feeTypes}
+                onCancel={closeModal}
+                onSubmit={handleSubmit}
+            />
 
-            {/* Modal Sửa thời hạn */}
-            <Modal
-                title={`Sửa thời hạn — ${editDeadlineCampaign?.name || ''}`}
-                open={Boolean(editDeadlineCampaign)}
-                onCancel={() => setEditDeadlineCampaign(null)}
-                footer={null}
-                destroyOnClose
-            >
-                <Form form={deadlineForm} layout="vertical" onFinish={handleSaveDeadline}>
-                    <Form.Item
-                        name="deadline"
-                        label="Thời hạn mới"
-                        rules={[{ required: true, message: 'Vui lòng chọn thời hạn mới' }]}
-                    >
-                        <DatePicker format="YYYY-MM-DD" style={{ width: '100%' }} />
-                    </Form.Item>
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <Button onClick={() => setEditDeadlineCampaign(null)}>Hủy</Button>
-                        <Button type="primary" htmlType="submit">
-                            Lưu thời hạn
-                        </Button>
-                    </div>
-                </Form>
-            </Modal>
-
-            {/* Drawer Chi tiết đợt thu */}
-            <Drawer
-                title={`Chi tiết đợt thu: ${detailCampaign?.name || ''}`}
-                open={Boolean(detailCampaign)}
-                onClose={() => setDetailCampaign(null)}
-                width={680}
-                extra={
-                    detailCampaign && (
-                        <Button
-                            type="primary"
-                            icon={<PrinterOutlined />}
-                            onClick={() => handlePrintNotice(detailCampaign)}
-                        >
-                            Gửi / In thông báo
-                        </Button>
-                    )
-                }
-            >
-                {detailCampaign && (
-                    <>
-                        <Row gutter={16} style={{ marginBottom: 20 }}>
-                            <Col span={8}>
-                                <Card size="small">
-                                    <Statistic
-                                        title="Tổng phải thu"
-                                        value={detailStats.totalDue}
-                                        formatter={(v) => formatCurrency(v)}
-                                        valueStyle={{ fontSize: 16 }}
-                                    />
-                                </Card>
-                            </Col>
-                            <Col span={8}>
-                                <Card size="small">
-                                    <Statistic
-                                        title="Đã thu"
-                                        value={detailStats.totalPaid}
-                                        formatter={(v) => formatCurrency(v)}
-                                        valueStyle={{ fontSize: 16, color: '#3f8600' }}
-                                    />
-                                </Card>
-                            </Col>
-                            <Col span={8}>
-                                <Card size="small">
-                                    <Statistic
-                                        title="Còn thiếu"
-                                        value={detailStats.remaining}
-                                        formatter={(v) => formatCurrency(v)}
-                                        valueStyle={{ fontSize: 16, color: '#cf1322' }}
-                                    />
-                                </Card>
-                            </Col>
-                        </Row>
-
-                        <Table
-                            size="small"
-                            dataSource={detailCampaign.items}
-                            pagination={false}
-                            columns={[
-                                { title: 'Căn hộ', dataIndex: 'apartment', key: 'apartment' },
-                                { title: 'Chủ hộ', dataIndex: 'owner', key: 'owner' },
-                                {
-                                    title: 'Phải nộp',
-                                    dataIndex: 'amountDue',
-                                    key: 'amountDue',
-                                    align: 'right',
-                                    render: (v) => formatCurrency(v),
-                                },
-                                {
-                                    title: 'Đã nộp',
-                                    dataIndex: 'amountPaid',
-                                    key: 'amountPaid',
-                                    align: 'right',
-                                    render: (v) => formatCurrency(v),
-                                },
-                                {
-                                    title: 'Trạng thái',
-                                    dataIndex: 'paid',
-                                    key: 'paid',
-                                    render: (paid) => (
-                                        <Tag
-                                            icon={paid ? <CheckCircleOutlined /> : undefined}
-                                            color={paid ? 'green' : 'red'}
-                                        >
-                                            {paid ? 'Đã nộp' : 'Chưa nộp'}
-                                        </Tag>
-                                    ),
-                                },
-                            ]}
-                        />
-                    </>
-                )}
-            </Drawer>
+            <CampaignDetailDrawer
+                campaign={detail}
+                reloadKey={detailReloadKey}
+                onClose={() => setDetail(null)}
+                onGenerate={handleGenerate}
+            />
         </>
     );
 }

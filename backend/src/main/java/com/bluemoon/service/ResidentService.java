@@ -13,6 +13,7 @@ import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.ResidencyMembershipRepository;
 import com.bluemoon.repository.ResidentRepository;
+import com.bluemoon.util.Pagination;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -37,11 +38,11 @@ public class ResidentService {
     private final ResidencyEventService events;
 
     public PageResponse<ResidentResponse> listResidents(@NotNull @Positive Long apartmentId, @NotNull Pageable requested) {
-        Pageable page = Be1Pagination.byId(requested);
+        Pageable page = Pagination.byId(requested);
         if (!apartmentRepository.existsById(apartmentId)) {
             throw new ResourceNotFoundException("Không tìm thấy căn hộ đã chọn.");
         }
-        return Be1Pagination.toResponse(residentRepository.findAssignedResidents(apartmentId, page).map(this::toResponse));
+        return Pagination.toResponse(residentRepository.findAssignedResidents(apartmentId, page).map(this::toResponse));
     }
 
     public ResidentResponse getResident(@NotNull @Positive Long id) {

@@ -1,5 +1,6 @@
 package com.bluemoon.exception;
 
+import com.bluemoon.dto.common.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
