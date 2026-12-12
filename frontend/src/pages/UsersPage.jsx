@@ -303,7 +303,7 @@ function AccountsTab({ onForbidden, reloadKey }) {
 
 /**
  * Tài khoản (Luồng 1). Mọi vai trò: xem / sửa hồ sơ, đổi mật khẩu. ADMIN: duyệt, khóa / mở khóa tài khoản.
- * Backend chưa trả role của người đăng nhập, nên các tab quản trị hiện khi chưa rõ role và tự ẩn nếu backend trả 403.
+ * Tab quản trị hiện theo role đã lưu lúc đăng nhập; phiên cũ chưa có role thì hiện tạm và tự ẩn nếu backend trả 403.
  */
 export default function UsersPage() {
     const [canApprove, setCanApprove] = useState(hasRole(['ADMIN']));

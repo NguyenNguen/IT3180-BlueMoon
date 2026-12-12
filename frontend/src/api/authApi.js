@@ -6,7 +6,7 @@ import { clearAuth, getCurrentUser, saveToken, saveUser } from '../utils/auth';
  * API Luồng 1 — tài khoản (docs/integration/account-flow.md):
  *   POST /auth/register                 { username, password, fullName } -> 202 { username } (chờ ADMIN duyệt)
  *   POST /auth/login                    { username, password }           -> { token }
- *   GET  /auth/me                                                        -> { id, username, fullName, email, phone }
+ *   GET  /auth/me                                                        -> { id, username, fullName, email, phone, role }
  *   PATCH /auth/me                      { fullName?, email?, phone? }    -> ProfileResponse
  *   POST /auth/me/change-password       { currentPassword, newPassword } -> 204
  *   GET  /admin/users/pending?page=&size=   (ADMIN) -> { items: [{ id, username, fullName }], page, size, totalElements }
@@ -20,7 +20,7 @@ import { clearAuth, getCurrentUser, saveToken, saveUser } from '../utils/auth';
 
 const store = { users: structuredClone(mockUsers) };
 const currentMockUser = () => store.users.find((u) => u.username === localStorage.getItem('token')?.replace('mock-token-', ''));
-const toProfile = ({ id, username, fullName, email, phone }) => ({ id, username, fullName, email, phone });
+const toProfile = ({ id, username, fullName, email, phone, role }) => ({ id, username, fullName, email, phone, role });
 
 function mockLogin(username, password) {
     // Mock: chấp nhận mọi mật khẩu cho các tài khoản đã kích hoạt
@@ -82,13 +82,9 @@ function mockSetActive(id, active) {
 
 // ---------- Xác thực ----------
 
-/**
- * Hồ sơ người đăng nhập. Backend không trả role; mock trả thêm role để thử phân quyền menu.
- */
+/** Hồ sơ người đăng nhập, gồm cả role (dùng để hiển thị và ẩn/hiện menu). */
 export function getProfile() {
-    if (!USE_MOCK) return axiosClient.get('/auth/me');
-    const user = currentMockUser();
-    return mockDelay({ ...toProfile(user), role: user.role });
+    return USE_MOCK ? mockDelay(toProfile(currentMockUser())) : axiosClient.get('/auth/me');
 }
 
 /**
@@ -115,7 +111,7 @@ export function register(data) {
     return USE_MOCK ? mockRegister(data) : axiosClient.post('/auth/register', data);
 }
 
-/** Cập nhật hồ sơ và đồng bộ lại thông tin hiển thị đã lưu (giữ nguyên role nếu có). */
+/** Cập nhật hồ sơ và đồng bộ lại thông tin hiển thị đã lưu. */
 export async function updateProfile(data) {
     const profile = USE_MOCK ? await mockUpdateProfile(data) : await axiosClient.patch('/auth/me', data);
     saveUser({ ...getCurrentUser(), ...profile });

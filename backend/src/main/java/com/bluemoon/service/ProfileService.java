@@ -70,6 +70,7 @@ public class ProfileService {
     }
 
     private ProfileResponse toProfile(User user) {
-        return new ProfileResponse(user.getId(), user.getUsername(), user.getFullName(), user.getEmail(), user.getPhone());
+        return new ProfileResponse(user.getId(), user.getUsername(), user.getFullName(), user.getEmail(), user.getPhone(),
+                user.getRole());
     }
 }
