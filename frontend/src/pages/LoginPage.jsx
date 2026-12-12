@@ -1,4 +1,4 @@
-import { ApartmentOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
+import { LockOutlined, UserOutlined } from '@ant-design/icons';
 import { Alert, App, Button, Card, Form, Input, Tabs, Typography } from 'antd';
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
@@ -172,19 +172,13 @@ export default function LoginPage() {
         <div className="login-page">
             <div className="login-hero">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <span
-                        style={{
-                            width: 40,
-                            height: 40,
-                            borderRadius: 10,
-                            background: 'rgba(255,255,255,0.18)',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                        }}
-                    >
-                        <ApartmentOutlined style={{ fontSize: 22, color: '#fff' }} />
-                    </span>
+                    <img
+                        src="/favicon.svg"
+                        alt="BlueMoon"
+                        width={40}
+                        height={40}
+                        style={{ borderRadius: 10, flexShrink: 0 }}
+                    />
                     <Typography.Title level={4} style={{ color: '#fff', margin: 0 }}>
                         BlueMoon
                     </Typography.Title>

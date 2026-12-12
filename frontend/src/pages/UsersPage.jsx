@@ -1,10 +1,20 @@
-import { CheckOutlined, EditOutlined, KeyOutlined, ReloadOutlined } from '@ant-design/icons';
-import { App, Button, Card, Descriptions, Empty, Space, Table, Tabs, Typography } from 'antd';
+import { CheckOutlined, EditOutlined, KeyOutlined, LockOutlined, ReloadOutlined, UnlockOutlined } from '@ant-design/icons';
+import { App, Button, Card, Descriptions, Empty, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { getErrorMessage } from '../api/axiosClient';
-import { approveAccount, changePassword, getPendingAccounts, getProfile, updateProfile } from '../api/authApi';
+import {
+    approveAccount,
+    changePassword,
+    getAccounts,
+    getPendingAccounts,
+    getProfile,
+    lockAccount,
+    unlockAccount,
+    updateProfile,
+} from '../api/authApi';
 import ApproveAccountModal from '../components/ApproveAccountModal';
 import ChangePasswordModal from '../components/ChangePasswordModal';
+import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
 import ProfileFormModal from '../components/ProfileFormModal';
 import { getCurrentUser, hasRole } from '../utils/auth';
@@ -82,7 +92,7 @@ function ProfileTab() {
  * Hàng chờ duyệt (ADMIN): GET /admin/users/pending, duyệt bằng POST /admin/users/{id}/approval.
  * onForbidden: gọi khi backend trả 403 (người dùng không phải ADMIN) để trang cha ẩn tab.
  */
-function PendingAccountsTab({ onForbidden, onCountChange }) {
+function PendingAccountsTab({ onForbidden, onCountChange, onApproved }) {
     const { message } = App.useApp();
     const [data, setData] = useState({ items: [], totalElements: 0 });
     const [page, setPage] = useState(0);
@@ -117,6 +127,7 @@ function PendingAccountsTab({ onForbidden, onCountChange }) {
         message.success(`Đã duyệt "${approving.username}" với vai trò ${ROLE[role].label}`);
         setApproving(null);
         load();
+        onApproved();
     };
 
     const columns = [
@@ -169,13 +180,137 @@ function PendingAccountsTab({ onForbidden, onCountChange }) {
 }
 
 /**
- * Tài khoản (Luồng 1). Mọi vai trò: xem / sửa hồ sơ, đổi mật khẩu. ADMIN: duyệt tài khoản đăng ký.
- * Backend chưa trả role của người đăng nhập, nên tab duyệt hiện khi chưa rõ role và tự ẩn nếu backend trả 403.
+ * Danh sách tài khoản đã duyệt (ADMIN): GET /admin/users, khóa / mở khóa bằng POST /admin/users/{id}/lock|unlock.
+ * reloadKey: tăng lên khi vừa duyệt tài khoản ở tab Chờ duyệt để tải lại danh sách.
+ */
+function AccountsTab({ onForbidden, reloadKey }) {
+    const { message } = App.useApp();
+    const [data, setData] = useState({ items: [], totalElements: 0 });
+    const [page, setPage] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [busyId, setBusyId] = useState(null);
+    const currentUsername = getCurrentUser()?.username;
+
+    const load = useCallback(async () => {
+        setLoading(true);
+        try {
+            setData(await getAccounts({ page, size: PAGE_SIZE }));
+        } catch (error) {
+            if (error?.response?.status === 403) onForbidden();
+            else message.error(getErrorMessage(error, 'Không tải được danh sách tài khoản'));
+        } finally {
+            setLoading(false);
+        }
+    }, [page, message, onForbidden]);
+
+    useEffect(() => {
+        load();
+    }, [load, reloadKey]);
+
+    const toggleLock = async (account) => {
+        setBusyId(account.id);
+        try {
+            if (account.active) {
+                await lockAccount(account.id);
+                message.success(`Đã khóa tài khoản "${account.username}"`);
+            } else {
+                await unlockAccount(account.id);
+                message.success(`Đã mở khóa tài khoản "${account.username}"`);
+            }
+            load();
+        } catch (error) {
+            message.error(getErrorMessage(error, 'Không cập nhật được trạng thái tài khoản'));
+        } finally {
+            setBusyId(null);
+        }
+    };
+
+    const columns = [
+        {
+            title: 'Tên đăng nhập',
+            dataIndex: 'username',
+            render: (text) => (
+                <Space size={6}>
+                    <Typography.Text strong>{text}</Typography.Text>
+                    {text === currentUsername && <Tag>Bạn</Tag>}
+                </Space>
+            ),
+        },
+        { title: 'Họ và tên', dataIndex: 'fullName' },
+        { title: 'Email', dataIndex: 'email', render: (v) => v || '—', responsive: ['lg'] },
+        { title: 'Vai trò', dataIndex: 'role', width: 140, render: (v) => <EnumTag map={ROLE} value={v} /> },
+        {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            width: 130,
+            render: (active) => (active ? <Tag color="success">Hoạt động</Tag> : <Tag color="default">Đã khóa</Tag>),
+        },
+        {
+            title: 'Thao tác',
+            key: 'actions',
+            width: 130,
+            render: (_, record) => {
+                if (record.username === currentUsername) return null;
+                return record.active ? (
+                    <Popconfirm
+                        title={`Khóa tài khoản "${record.username}"?`}
+                        description="Người dùng sẽ bị đăng xuất và không đăng nhập được cho tới khi mở khóa."
+                        okText="Khóa"
+                        okButtonProps={{ danger: true }}
+                        cancelText="Hủy"
+                        onConfirm={() => toggleLock(record)}
+                    >
+                        <Button size="small" danger icon={<LockOutlined />} loading={busyId === record.id}>
+                            Khóa
+                        </Button>
+                    </Popconfirm>
+                ) : (
+                    <Button size="small" icon={<UnlockOutlined />} loading={busyId === record.id} onClick={() => toggleLock(record)}>
+                        Mở khóa
+                    </Button>
+                );
+            },
+        },
+    ];
+
+    return (
+        <>
+            <Space style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
+                <Typography.Text type="secondary">
+                    Tài khoản bị khóa không đăng nhập được; phiên đang mở cũng bị chặn ngay ở lần thao tác kế tiếp.
+                </Typography.Text>
+                <Button icon={<ReloadOutlined />} onClick={load} loading={loading}>
+                    Làm mới
+                </Button>
+            </Space>
+            <Table
+                rowKey="id"
+                loading={loading}
+                dataSource={data.items}
+                columns={columns}
+                locale={{ emptyText: <Empty description="Chưa có tài khoản nào" /> }}
+                pagination={{
+                    current: page + 1,
+                    pageSize: PAGE_SIZE,
+                    total: data.totalElements,
+                    onChange: (p) => setPage(p - 1),
+                    hideOnSinglePage: true,
+                }}
+            />
+        </>
+    );
+}
+
+/**
+ * Tài khoản (Luồng 1). Mọi vai trò: xem / sửa hồ sơ, đổi mật khẩu. ADMIN: duyệt, khóa / mở khóa tài khoản.
+ * Backend chưa trả role của người đăng nhập, nên các tab quản trị hiện khi chưa rõ role và tự ẩn nếu backend trả 403.
  */
 export default function UsersPage() {
     const [canApprove, setCanApprove] = useState(hasRole(['ADMIN']));
     const [pendingCount, setPendingCount] = useState(null);
+    const [accountsReloadKey, setAccountsReloadKey] = useState(0);
     const hideApproval = useCallback(() => setCanApprove(false), []);
+    const handleApproved = useCallback(() => setAccountsReloadKey((k) => k + 1), []);
 
     // Hỏi trước số tài khoản chờ duyệt: vừa hiện số trên tab, vừa biết người dùng có quyền ADMIN không.
     useEffect(() => {
@@ -194,7 +329,18 @@ export default function UsersPage() {
                   {
                       key: 'pending',
                       label: pendingCount ? `Chờ duyệt (${pendingCount})` : 'Chờ duyệt',
-                      children: <PendingAccountsTab onForbidden={hideApproval} onCountChange={setPendingCount} />,
+                      children: (
+                          <PendingAccountsTab
+                              onForbidden={hideApproval}
+                              onCountChange={setPendingCount}
+                              onApproved={handleApproved}
+                          />
+                      ),
+                  },
+                  {
+                      key: 'accounts',
+                      label: 'Danh sách tài khoản',
+                      children: <AccountsTab onForbidden={hideApproval} reloadKey={accountsReloadKey} />,
                   },
               ]
             : []),
