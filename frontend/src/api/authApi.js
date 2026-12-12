@@ -11,7 +11,9 @@ import { clearAuth, getCurrentUser, saveToken, saveUser } from '../utils/auth';
  *   POST /auth/me/change-password       { currentPassword, newPassword } -> 204
  *   GET  /admin/users/pending?page=&size=   (ADMIN) -> { items: [{ id, username, fullName }], page, size, totalElements }
  *   POST /admin/users/{id}/approval     { role } (ADMIN) -> 204
- *   POST /admin/users/{id}/lock         (ADMIN) -> 204
+ *   GET  /admin/users?page=&size=       (ADMIN) -> { items: [{ id, username, fullName, email, phone, role, active }], ... }
+ *   POST /admin/users/{id}/lock         (ADMIN) -> 204 (400 nếu tự khóa chính mình)
+ *   POST /admin/users/{id}/unlock       (ADMIN) -> 204
  */
 
 // ---------- Mock: giữ dữ liệu trong bộ nhớ, mất khi tải lại trang ----------
@@ -55,6 +57,26 @@ function mockApprove(id, role) {
     if (!user) return mockError(404, 'Không tìm thấy tài khoản');
     if (user.role || user.isActive) return mockError(409, 'Tài khoản không ở trạng thái chờ duyệt');
     Object.assign(user, { role, isActive: true });
+    return mockDelay(null);
+}
+
+function mockAccounts({ page = 0, size = 20 } = {}) {
+    const accounts = store.users
+        .filter((u) => u.role)
+        .map(({ isActive, ...rest }) => ({ ...rest, active: Boolean(isActive) }));
+    return mockDelay({ items: accounts.slice(page * size, (page + 1) * size), page, size, totalElements: accounts.length });
+}
+
+function mockSetActive(id, active) {
+    const user = store.users.find((u) => u.id === id);
+    if (!user) return mockError(404, 'Không tìm thấy tài khoản');
+    if (active === false && user.username === currentMockUser()?.username) {
+        return mockError(400, 'Không thể tự khóa tài khoản của chính mình.');
+    }
+    if (!user.role || Boolean(user.isActive) === active) {
+        return mockError(409, active ? 'Tài khoản không ở trạng thái bị khóa.' : 'Tài khoản không ở trạng thái hoạt động.');
+    }
+    user.isActive = active;
     return mockDelay(null);
 }
 
@@ -112,4 +134,17 @@ export function getPendingAccounts(params) {
 
 export function approveAccount(id, role) {
     return USE_MOCK ? mockApprove(id, role) : axiosClient.post(`/admin/users/${id}/approval`, { role });
+}
+
+/** Tài khoản đã duyệt (đang hoạt động hoặc bị khóa). */
+export function getAccounts(params) {
+    return USE_MOCK ? mockAccounts(params) : axiosClient.get('/admin/users', { params });
+}
+
+export function lockAccount(id) {
+    return USE_MOCK ? mockSetActive(id, false) : axiosClient.post(`/admin/users/${id}/lock`);
+}
+
+export function unlockAccount(id) {
+    return USE_MOCK ? mockSetActive(id, true) : axiosClient.post(`/admin/users/${id}/unlock`);
 }
