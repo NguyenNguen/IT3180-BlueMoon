@@ -3,7 +3,7 @@ import { mockDelay, mockError, mockUsers } from './mockData';
 import { clearAuth, getCurrentUser, saveToken, saveUser } from '../utils/auth';
 
 /*
- * API Luồng 1 — tài khoản (docs/integration/account-flow.md):
+ * API Luồng 1 — tài khoản (docs/integration/flow1-account.md):
  *   POST /auth/register                 { username, password, fullName } -> 202 { username } (chờ ADMIN duyệt)
  *   POST /auth/login                    { username, password }           -> { token }
  *   GET  /auth/me                                                        -> { id, username, fullName, email, phone }

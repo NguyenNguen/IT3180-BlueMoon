@@ -33,7 +33,7 @@ Cả sáu endpoint do `StatisticController` phục vụ dưới `/api/statistics
 
 Ngày đi được tính vắng. Ngày quay về thực tế hoặc ngày kết thúc kỳ được tính từ đầu ngày và nằm ngoài khoảng vắng. Ví dụ đi ngày 10, về ngày 15 thì ngày 10–14 tính vắng, ngày 15 tính có mặt nếu cư dân còn thuộc căn. Sự kiện đã nhập nhưng có hiệu lực tương lai được áp dụng từ ngày hiệu lực. Ngày về dự kiến chỉ để tham khảo.
 
-Dashboard đếm các kỳ đã xác minh và giữ một lần đếm cho mỗi cư dân. Hồ sơ legacy mang `TAM_VANG` vẫn thuộc `activeResidents`, nhưng log thiếu căn hoặc thiếu liên kết xác minh chưa đóng góp vào `absentResidents`. Luồng 2 trả xung đột khi dữ liệu cũ làm hiện diện theo căn không xác định được. Dùng báo cáo đối soát để xác minh thay vì suy ngày về từ ngày dự kiến hoặc `end_date` cũ. [Quy ước hiện diện và đối soát luồng 2](residency-flow.md#hợp-đồng-be2-và-be3)
+Dashboard đếm các kỳ đã xác minh và giữ một lần đếm cho mỗi cư dân. Hồ sơ legacy mang `TAM_VANG` vẫn thuộc `activeResidents`, nhưng log thiếu căn hoặc thiếu liên kết xác minh chưa đóng góp vào `absentResidents`. Luồng 2 trả xung đột khi dữ liệu cũ làm hiện diện theo căn không xác định được. Dùng báo cáo đối soát để xác minh thay vì suy ngày về từ ngày dự kiến hoặc `end_date` cũ. [Quy ước hiện diện và đối soát luồng 2](flow2-residency.md#hợp-đồng-be2-và-be3)
 
 ## Công nợ và đóng góp
 
@@ -60,8 +60,8 @@ Ví dụ trong cùng căn còn 150.000 phí bắt buộc, 10.000 phí gửi xe v
 
 ## Kiểm thử tích hợp
 
-`StatisticFlowTests` dùng JWT và HTTP loopback trên [MySQL fixture biệt lập](residency-flow.md#chạy-kiểm-thử). Đồng hồ thống kê được cố định ở ngày 15/07/2027 để kiểm tra biên ngày tạm vắng, quay về và sự kiện tương lai. Các khoản thu, đóng góp và hóa đơn được tạo qua API, sau đó đối chiếu tổng và chi tiết của sáu báo cáo.
+`StatisticFlowTests` dùng JWT và HTTP loopback trên [MySQL fixture biệt lập](flow2-residency.md#chạy-kiểm-thử). Đồng hồ thống kê được cố định ở ngày 15/07/2027 để kiểm tra biên ngày tạm vắng, quay về và sự kiện tương lai. Các khoản thu, đóng góp và hóa đơn được tạo qua API, sau đó đối chiếu tổng và chi tiết của sáu báo cáo.
 
 ~~~powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=StatisticFlowTests,StatisticServiceTests,Flows234HttpTests,ResidencyEventTests' test
+.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=StatisticFlowTests,StatisticServiceTests,ResidencyFeePaymentHttpTests,ResidencyEventTests' test
 ~~~

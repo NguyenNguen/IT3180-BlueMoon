@@ -2,7 +2,7 @@ import axiosClient, { USE_MOCK } from './axiosClient';
 import { mockApartments, mockDelay, mockError } from './mockData';
 
 /*
- * API Luồng 2 — căn hộ và cư trú (docs/integration/residency-flow.md). Chỉ MANAGER ghi được;
+ * API Luồng 2 — căn hộ và cư trú (docs/integration/flow2-residency.md). Chỉ MANAGER ghi được;
  * ACCOUNTANT chỉ xem danh sách căn rút gọn (id, apartmentCode, areaM2); ADMIN nhận 403.
  *   GET   /apartments?apartmentCode=&page=&size=      -> Page<ApartmentResponse>
  *   POST  /apartments                                  -> ApartmentResponse (409 mã trùng)

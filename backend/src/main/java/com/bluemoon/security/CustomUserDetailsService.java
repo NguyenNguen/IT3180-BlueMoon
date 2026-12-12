@@ -1,4 +1,4 @@
-package com.bluemoon.config;
+package com.bluemoon.security;
 
 import com.bluemoon.entity.User;
 import com.bluemoon.repository.UserRepository;

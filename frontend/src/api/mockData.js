@@ -1,5 +1,5 @@
 /**
- * Dữ liệu giả lấy theo database/seed_data.sql, dùng khi USE_MOCK = true.
+ * Dữ liệu giả lấy theo database/bluemoon_seed.sql, dùng khi USE_MOCK = true.
  * Tên trường theo camelCase giống JSON mà Spring Boot trả về.
  * Khi backend chạy được thì không cần sửa file này, chỉ cần tắt USE_MOCK.
  */

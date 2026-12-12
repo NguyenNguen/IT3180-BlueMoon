@@ -54,7 +54,7 @@ Biển số được cắt khoảng trắng đầu/cuối, viết hoa và giữ 
 
 `Vehicle.vehicleType` ghi nhóm xe đã đăng ký. Loại phí `GUI_XE` lưu `parkingVehicleType` bằng `XE_MAY` hoặc `O_TO`. Khi sinh nợ, Luồng 3 đếm xe `ACTIVE` cùng nhóm ở từng căn `OCCUPIED` và nhân với đơn giá đã chốt của đợt. Đổi tên hiển thị của loại phí giữ nguyên nhóm xe. Dòng công nợ đã lập giữ nguyên căn, số tiền và trạng thái khi xe ngừng gửi hoặc khi chạy lại. [Hợp đồng luồng 3](flow3-fee-types-campaigns.md)
 
-DB mới dùng schema và seed hiện hành. Nâng cấp DB hiện hữu bằng [004](../../database/migrations/004_parking_vehicle_type.sql) trong cửa sổ dừng ghi trước khi chạy backend mới. Migration dùng nhãn cũ có đúng một dấu hiệu rõ ràng về nhóm xe để điền dữ liệu, giữ nguyên giá trị đã ghi và liệt kê ID loại phí còn `NULL` cùng số đợt liên quan. Ví dụ `Phí gửi xe` hoặc nhãn chứa cả hai nhóm cần đối soát. `GET /api/fee-types/{id}` hiển thị `parkingVehicleType: null` trên loại `GUI_XE` chưa xác định. Tạo đợt hoặc sinh công nợ cho loại này trả `409`. Sau khi xác minh cả các khoản đã lập, `ADMIN` có thể bổ sung phân loại bằng `PUT /api/fee-types/{id}`.
+DB mới dùng [`bluemoon_schema.sql`](../../database/bluemoon_schema.sql) và [`bluemoon_seed.sql`](../../database/bluemoon_seed.sql) đã có sẵn cột `parking_vehicle_type`. `GET /api/fee-types/{id}` hiển thị `parkingVehicleType: null` trên loại `GUI_XE` chưa xác định. Tạo đợt hoặc sinh công nợ cho loại này trả `409`. Sau khi xác minh cả các khoản đã lập, `ADMIN` có thể bổ sung phân loại bằng `PUT /api/fee-types/{id}`.
 
 ### Kỳ lập sau thời điểm ngừng gửi
 
@@ -112,8 +112,8 @@ Khóa duy nhất giữ tối đa một hóa đơn cho mỗi bộ căn–loại�
 
 ## Chạy kiểm thử
 
-Nạp schema và seed hiện hành vào [MySQL fixture biệt lập](residency-flow.md#chạy-kiểm-thử) và đặt `BLUEMOON_FLOW_TEST_DB` bằng tên fixture. Chạy từ `backend`.
+Nạp schema và seed hiện hành vào [MySQL fixture biệt lập](flow2-residency.md#chạy-kiểm-thử) và đặt `BLUEMOON_FLOW_TEST_DB` bằng tên fixture. Chạy từ `backend`.
 
 ~~~powershell
-.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=VehicleFlowTests,VehicleServiceTests,UtilityBillFlowTests,UtilityBillServiceTests,UtilityBillConcurrencyHttpTests,FeeManagementFlowTests,PaymentFlowTests,Flows234HttpTests' test
+.\mvnw.cmd --batch-mode --no-transfer-progress clean '-Dtest=VehicleFlowTests,VehicleServiceTests,UtilityBillFlowTests,UtilityBillServiceTests,UtilityBillConcurrencyHttpTests,FeeManagementFlowTests,PaymentFlowTests,ResidencyFeePaymentHttpTests' test
 ~~~

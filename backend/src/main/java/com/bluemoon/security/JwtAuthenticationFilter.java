@@ -1,4 +1,4 @@
-package com.bluemoon.config;
+package com.bluemoon.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

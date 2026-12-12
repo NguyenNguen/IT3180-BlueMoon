@@ -1,8 +1,9 @@
-package com.bluemoon.service;
+package com.bluemoon.config;
 
 import com.bluemoon.dto.account.AccountRole;
 import com.bluemoon.entity.User;
 import com.bluemoon.repository.UserRepository;
+import com.bluemoon.util.BcryptPasswordLength;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -14,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Profile("dev-bootstrap")
 @RequiredArgsConstructor
-class DevAdminBootstrap implements ApplicationRunner {
+public class DevAdminBootstrap implements ApplicationRunner {
 
     private final UserRepository users;
     private final PasswordEncoder encoder;

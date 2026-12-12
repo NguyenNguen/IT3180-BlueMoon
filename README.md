@@ -18,7 +18,7 @@
 bluemoon-fee-management/
 ├── backend/       # Mã nguồn Java Spring Boot (cổng 8080)
 ├── frontend/      # Mã nguồn ReactJS + Vite (cổng 5173)
-├── database/      # File schema.sql và seed_data.sql (MySQL)
+├── database/      # File bluemoon_schema.sql và bluemoon_seed.sql (MySQL)
 └── docs/          # Biểu đồ UML, mockup và báo cáo IT3180
 ```
 
@@ -27,9 +27,8 @@ bluemoon-fee-management/
 > **Thành viên chạy thử trên Windows:** xem [hướng dẫn từng bước](docs/huong-dan-chay-local.md) — gồm tạo DB, biến môi trường, file `frontend/.env.local`, mật khẩu tài khoản mẫu, cập nhật code từ `develop` và các lỗi thường gặp.
 
 ### Bước 1: Khởi tạo cơ sở dữ liệu (MySQL)
-1. Với DB mới, dùng CLI `mysql -u <tài-khoản-DDL> -p` rồi chạy `source database/schema.sql` từ thư mục gốc. Schema đã có DDL cư trú 001/002 và cột phân loại phí gửi xe 004.
-2. Với DB mẫu mới, chạy tiếp `source database/seed_data.sql` đúng một lần. Seed có sẵn các kỳ thuộc căn và phân loại phí gửi xe. Với DB trống, tạo ADMIN theo [hướng dẫn bootstrap](docs/integration/account-flow.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới).
-3. Với bản sao DB hiện hữu, dùng preflight để xác định DDL còn thiếu, bổ sung dữ liệu có căn cứ và đối soát trước khi nâng cấp môi trường dùng chung. Xem [nâng cấp cư trú](docs/integration/residency-flow.md#nâng-cấp-db-hiện-hữu) và [nâng cấp phân loại phí gửi xe](docs/integration/flow5-vehicles-utilities.md#từ-đăng-ký-xe-đến-công-nợ-gửi-xe).
+1. Dùng CLI `mysql -u <tài-khoản-DDL> -p` rồi chạy `source database/bluemoon_schema.sql` từ thư mục gốc (file sẽ xóa và tạo mới database `bluemoon_db`, đã bao gồm đầy đủ cấu trúc cư trú và phân loại phí gửi xe mới nhất).
+2. Với DB mẫu mới, chạy tiếp `source database/bluemoon_seed.sql` đúng một lần. Seed có sẵn các kỳ thuộc căn và phân loại phí gửi xe. Với DB trống, tạo ADMIN theo [hướng dẫn bootstrap](docs/integration/flow1-account.md#bootstrap-quản-trị-viên-trên-db-phát-triển-mới).
 
 ### Bước 2: Chạy Backend (Spring Boot)
 Cấp cấu hình MySQL và JWT cho tiến trình bằng biến môi trường. Ví dụ PowerShell 7 cho máy phát triển, với tên tài khoản minh họa và mật khẩu nhập tại chỗ:
@@ -69,20 +68,20 @@ Truy cập ứng dụng tại: `http://localhost:5173`
 
 | Luồng | Hợp đồng API | Vai trò |
 | --- | --- | --- |
-| 1. Tài khoản | [Đăng ký, đăng nhập, hồ sơ, đổi mật khẩu và duyệt tài khoản](docs/integration/account-flow.md) | Đăng ký và đăng nhập công khai. JWT hợp lệ cho hồ sơ chính chủ. ADMIN duyệt, gán quyền và khóa. |
-| 2. Cư trú | [Căn hộ, nhân khẩu, biến động và hiện diện](docs/integration/residency-flow.md) | MANAGER quản lý căn và cư dân. ACCOUNTANT dùng `GET/HEAD /api/apartments`. Mỗi căn trong kết quả GET có `id`, `apartmentCode`, `areaM2`. |
+| 1. Tài khoản | [Đăng ký, đăng nhập, hồ sơ, đổi mật khẩu và duyệt tài khoản](docs/integration/flow1-account.md) | Đăng ký và đăng nhập công khai. JWT hợp lệ cho hồ sơ chính chủ. ADMIN duyệt, gán quyền và khóa. |
+| 2. Cư trú | [Căn hộ, nhân khẩu, biến động và hiện diện](docs/integration/flow2-residency.md) | MANAGER quản lý căn và cư dân. ACCOUNTANT dùng `GET/HEAD /api/apartments`. Mỗi căn trong kết quả GET có `id`, `apartmentCode`, `areaM2`. |
 | 3. Loại phí và đợt thu | [Bộ lọc, đơn giá và sinh công nợ](docs/integration/flow3-fee-types-campaigns.md) | ADMIN, MANAGER, ACCOUNTANT đọc loại phí, quản lý đợt và sinh công nợ. Chỉ ADMIN tạo, sửa, ngừng loại phí. Xóa đợt yêu cầu ADMIN hoặc MANAGER. |
 | 4. Thanh toán | [Thu một phần, thu đủ, đóng góp và chi tiết căn–đợt](docs/integration/flow4-payments-statistics.md) | ADMIN, MANAGER, ACCOUNTANT tra cứu và thu tiền. |
 | 5. Xe và tiện ích | [Đăng ký xe, phí gửi xe và hóa đơn tiện ích](docs/integration/flow5-vehicles-utilities.md) | ADMIN, MANAGER, ACCOUNTANT quản lý xe và hóa đơn. Ngừng gửi, xóa xe hoặc xóa hóa đơn yêu cầu ADMIN hoặc MANAGER. |
 | 6. Thống kê | [Sáu endpoint, nguồn dữ liệu và đối soát](docs/integration/flow6-statistics.md) | ADMIN, MANAGER, ACCOUNTANT. |
 
-Chạy từ thư mục gốc trên PowerShell 7.2+ sau khi đặt `JAVA_HOME`. Lệnh tạo một MySQL loopback tạm với thư mục dữ liệu và cổng riêng, dùng schema/seed hiện hành và ảnh chụp lịch sử, bật toàn bộ nhóm integration test và kiểm tra bootstrap qua HTTP:
+Chạy từ thư mục gốc trên PowerShell 7.2+ sau khi đặt `JAVA_HOME`. Lệnh tạo một MySQL loopback tạm với thư mục dữ liệu và cổng riêng, dùng `database/bluemoon_schema.sql` và `database/bluemoon_seed.sql`, bật toàn bộ nhóm integration test và kiểm tra bootstrap qua HTTP:
 
 ```powershell
 pwsh -NoProfile -File backend/scripts/test-isolated-mysql.ps1 -MySqlBin 'C:\Program Files\MySQL\MySQL Server 8.4\bin'
 ```
 
-Dùng `-Offline` nếu Maven Wrapper và mọi dependency đã có trong cache. Script in SHA, tổng Surefire theo lớp và thư mục báo cáo, rồi dừng các tiến trình tạm. Xem [quyền và biến kích hoạt test](docs/integration/residency-flow.md#chạy-kiểm-thử) nếu tự chuẩn bị MySQL biệt lập và chạy Maven Wrapper.
+Dùng `-Offline` nếu Maven Wrapper và mọi dependency đã có trong cache. Script in SHA, tổng Surefire theo lớp và thư mục báo cáo, rồi dừng các tiến trình tạm. Xem [quyền và biến kích hoạt test](docs/integration/flow2-residency.md#chạy-kiểm-thử) nếu tự chuẩn bị MySQL biệt lập và chạy Maven Wrapper.
 
 ## 6. Quy ước làm việc Git của nhóm
 * **Nhánh chính:** `main` (bản ổn định để demo), `develop` (nhánh tích hợp chung).

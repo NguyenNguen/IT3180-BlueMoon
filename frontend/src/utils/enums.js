@@ -1,5 +1,5 @@
 /**
- * Nhãn tiếng Việt và màu Tag (Ant Design) cho các giá trị ENUM trong database/schema.sql.
+ * Nhãn tiếng Việt và màu Tag (Ant Design) cho các giá trị ENUM trong database/bluemoon_schema.sql.
  * Khi thêm giá trị ENUM mới trong schema thì bổ sung ở đây.
  */
 
@@ -38,7 +38,7 @@ export const RESIDENCY_CHANGE_TYPE = {
     CHUYEN_DEN: { label: 'Chuyển đến', color: 'green' },
     TAM_TRU: { label: 'Tạm trú', color: 'blue' },
     TAM_VANG: { label: 'Tạm vắng', color: 'orange' },
-    QUAY_VE: { label: 'Quay về', color: 'cyan' }, // thêm bởi database/migrations/001_residency_absences.sql
+    QUAY_VE: { label: 'Quay về', color: 'cyan' },
     CHUYEN_CAN: { label: 'Chuyển căn', color: 'purple' },
     CHUYEN_DI: { label: 'Chuyển đi', color: 'default' },
     KHAI_TU: { label: 'Khai tử', color: 'default' },

@@ -23,8 +23,8 @@ git pull origin develop
 
 Mở MySQL Workbench, kết nối bằng tài khoản `root`, rồi:
 
-1. **File → Open SQL Script…** chọn `database/schema.sql` → bấm ⚡ (Execute) để chạy cả file.
-2. Mở tiếp `database/seed_data.sql` → ⚡. File seed chỉ chạy **một lần** trên DB mới (chạy lại sẽ lỗi trùng dữ liệu).
+1. **File → Open SQL Script…** chọn `database/bluemoon_schema.sql` → bấm ⚡ (Execute) để chạy cả file (tự động xóa và tạo mới `bluemoon_db`).
+2. Mở tiếp `database/bluemoon_seed.sql` → ⚡. File seed chỉ chạy **một lần** trên DB mới (chạy lại sẽ lỗi trùng dữ liệu).
 3. Kiểm tra: chạy `USE bluemoon_db; SELECT username, role FROM users;` thấy các dòng `admin`, `manager1`, `ketoan1`, `pending_user` là được.
 
 > Đã có `bluemoon_db` cũ từ trước? Xem mục [B.2](#2-nếu-thư-mục-database-có-thay-đổi) để tạo lại.
@@ -122,13 +122,7 @@ Lệnh cuối cho biết lần cập nhật này có đổi database hay thư vi
 
 ### 2. Nếu thư mục `database/` có thay đổi
 
-Cách đơn giản nhất cho máy cá nhân là tạo lại DB (**mất dữ liệu đã nhập tay** trên máy bạn):
-
-```sql
-DROP DATABASE IF EXISTS bluemoon_db;
-```
-
-rồi làm lại [A.2](#2-tạo-database) và [A.6](#6-tạo-mật-khẩu-cho-tài-khoản-mẫu). Cần giữ dữ liệu thì dùng các file trong `database/migrations` theo [hướng dẫn nâng cấp](integration/residency-flow.md#nâng-cấp-db-hiện-hữu).
+Chạy lại [A.2](#2-tạo-database) và [A.6](#6-tạo-mật-khẩu-cho-tài-khoản-mẫu) để tạo lại DB mới nhất (**lưu ý:** `database/bluemoon_schema.sql` có sẵn `DROP DATABASE IF EXISTS bluemoon_db;` nên sẽ xóa dữ liệu cũ trên máy bạn).
 
 ### 3. Chạy lại
 
@@ -162,4 +156,4 @@ Biến môi trường và file `.env.local` giữ nguyên, không phải làm l�
 | Đăng nhập tài khoản vừa đăng ký báo chưa được duyệt | Tài khoản mới cần `admin` duyệt và gán vai trò ở **Tài khoản → Chờ duyệt**. |
 | Thao tác trên web nhưng MySQL không có dữ liệu mới | Thiếu `frontend/.env.local` (A.5). Tạo file rồi tắt và chạy lại `npm.cmd run dev`. |
 | Workbench báo `No database selected` | Chạy `USE bluemoon_db;` trước câu lệnh. |
-| Chạy `seed_data.sql` báo `Duplicate entry` | Seed đã được nạp rồi. Muốn nạp lại thì làm theo B.2. |
+| Chạy `bluemoon_seed.sql` báo `Duplicate entry` | Seed đã được nạp rồi. Muốn nạp lại thì làm theo B.2. |

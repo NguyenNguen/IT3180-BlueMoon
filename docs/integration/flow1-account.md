@@ -13,11 +13,11 @@ Chỉ hai thao tác `POST /api/auth/login` và `POST /api/auth/register` cho ph�
 | `POST /api/admin/users/{id}/approval` | `ADMIN`. `{ "role": "MANAGER" }` hoặc `ACCOUNTANT` / `ADMIN` | `204` sau khi gán vai trò và kích hoạt trong cùng giao dịch. `400` dữ liệu sai, `404` thiếu hồ sơ, `409` sai trạng thái. |
 | `POST /api/admin/users/{id}/lock` | `ADMIN`. Body rỗng | `204` sau khi tắt hoạt động và giữ vai trò. `404` thiếu hồ sơ, `409` sai trạng thái. |
 
-Mật khẩu đăng ký và mật khẩu mới dùng tối đa 72 byte UTF-8. Backend kiểm tra trạng thái tài khoản trong MySQL ở mỗi request có Bearer JWT. Sau khóa, JWT đã cấp nhận `401` từ request kế tiếp. Đổi mật khẩu cập nhật hash. JWT đã cấp vẫn dùng được đến khi hết hạn nếu tài khoản còn hoạt động. Payload hồ sơ giữ năm trường nêu trên. Quyền thao tác do BE kiểm tra theo vai trò, gồm quyền cư trú trong [hợp đồng luồng 2](residency-flow.md).
+Mật khẩu đăng ký và mật khẩu mới dùng tối đa 72 byte UTF-8. Backend kiểm tra trạng thái tài khoản trong MySQL ở mỗi request có Bearer JWT. Sau khóa, JWT đã cấp nhận `401` từ request kế tiếp. Đổi mật khẩu cập nhật hash. JWT đã cấp vẫn dùng được đến khi hết hạn nếu tài khoản còn hoạt động. Payload hồ sơ giữ năm trường nêu trên. Quyền thao tác do BE kiểm tra theo vai trò, gồm quyền cư trú trong [hợp đồng luồng 2](flow2-residency.md).
 
 ## Bootstrap quản trị viên trên DB phát triển mới
 
-1. Tạo database trống từ [schema hiện hành](../../database/schema.sql). Dùng tài khoản MySQL ứng dụng riêng cho database đó. Giữ bảng `users` trống cho kịch bản bootstrap.
+1. Tạo database trống từ [schema hiện hành](../../database/bluemoon_schema.sql). Dùng tài khoản MySQL ứng dụng riêng cho database đó. Giữ bảng `users` trống cho kịch bản bootstrap.
 2. Cấp `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` và `JWT_SECRET` cho tiến trình. `DB_PASSWORD` là tên hỗ trợ cho mật khẩu khi dùng cấu hình datasource mặc định của repo. Cấp `JWT_SECRET` dưới dạng Base64 của khóa ngẫu nhiên dài ít nhất 32 byte và dùng cùng giá trị cho các tiến trình backend phục vụ cùng phiên.
 3. Đặt `SPRING_PROFILES_ACTIVE=dev-bootstrap`, `BLUEMOON_DEV_ADMIN_USERNAME` và `BLUEMOON_DEV_ADMIN_PASSWORD` trong môi trường của tiến trình thiết lập rồi chạy lệnh dưới đây từ `backend`. Khi chưa có tài khoản mang vai trò `ADMIN`, profile tạo một quản trị viên hoạt động. Nếu DB đã có `ADMIN`, profile giữ các tài khoản hiện có.
 4. Đăng nhập qua `POST /api/auth/login`, kiểm tra `GET /api/admin/users/pending`, rồi dừng tiến trình thiết lập. Khi chạy bình thường, bỏ profile `dev-bootstrap` và hai biến bootstrap. Với DB mẫu đã nạp seed, cấp mật khẩu riêng cho tài khoản mẫu trên DB phát triển nếu cần đăng nhập. File seed chứa hash mẫu.
@@ -43,4 +43,4 @@ $queue = Invoke-WebRequest 'http://localhost:8080/api/admin/users/pending' -Head
 $queue.StatusCode
 ~~~
 
-`FreshDatabaseIntegrationTests` dùng đúng profile và hai khóa bootstrap, sau đó đăng ký, duyệt, đăng nhập, thao tác cư trú và xác minh JWT cũ sau khóa qua HTTP loopback. `AccountAccessTests` và `AccountFlowTests` kiểm tra quyền, xác thực, cập nhật hồ sơ và đổi mật khẩu. [Thiết lập DB test](residency-flow.md#chạy-kiểm-thử).
+`FreshDatabaseIntegrationTests` dùng đúng profile và hai khóa bootstrap, sau đó đăng ký, duyệt, đăng nhập, thao tác cư trú và xác minh JWT cũ sau khóa qua HTTP loopback. `AccountAccessTests` và `AccountFlowTests` kiểm tra quyền, xác thực, cập nhật hồ sơ và đổi mật khẩu. [Thiết lập DB test](flow2-residency.md#chạy-kiểm-thử).

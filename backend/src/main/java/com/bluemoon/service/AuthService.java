@@ -1,6 +1,6 @@
 package com.bluemoon.service;
 
-import com.bluemoon.config.JwtService;
+import com.bluemoon.security.JwtService;
 import com.bluemoon.dto.account.LoginRequest;
 import com.bluemoon.dto.account.LoginResponse;
 import com.bluemoon.dto.account.RegisterRequest;
@@ -8,6 +8,7 @@ import com.bluemoon.dto.account.RegistrationResponse;
 import com.bluemoon.entity.User;
 import com.bluemoon.exception.BadRequestException;
 import com.bluemoon.repository.UserRepository;
+import com.bluemoon.util.BcryptPasswordLength;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
