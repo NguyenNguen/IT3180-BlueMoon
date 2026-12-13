@@ -106,7 +106,9 @@ class FreshDatabaseIntegrationTests {
             assertStatus(200, head);
             assertThat(head.body()).isEmpty();
             assertStatus(403, send(http, "HEAD", lookup, adminBearer, null, null));
-            assertStatus(403, send(http, "GET", apartments + "/" + targetId, accountantBearer, null, null));
+            assertThat(readJson(200, send(http, "GET", apartments + "/" + targetId, accountantBearer, null, null))
+                    .propertyNames()).containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
+            assertStatus(403, send(http, "GET", apartments + "/" + targetId, adminBearer, null, null));
             assertStatus(403, send(http, "GET", resident + "/details", accountantBearer, null, null));
             assertStatus(403, send(http, "GET", events, accountantBearer, null, null));
             assertStatus(403, send(http, "POST", apartments, accountantBearer,

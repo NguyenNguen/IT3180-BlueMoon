@@ -69,11 +69,11 @@ Truy cập ứng dụng tại: `http://localhost:5173`
 | Luồng | Hợp đồng API | Vai trò |
 | --- | --- | --- |
 | 1. Tài khoản | [Đăng ký, đăng nhập, hồ sơ, đổi mật khẩu và duyệt tài khoản](docs/integration/flow1-account.md) | Đăng ký và đăng nhập công khai. JWT hợp lệ cho hồ sơ chính chủ. ADMIN duyệt, gán quyền và khóa. |
-| 2. Cư trú | [Căn hộ, nhân khẩu, biến động và hiện diện](docs/integration/flow2-residency.md) | MANAGER quản lý căn và cư dân. ACCOUNTANT dùng `GET/HEAD /api/apartments`. Mỗi căn trong kết quả GET có `id`, `apartmentCode`, `areaM2`. |
-| 3. Loại phí và đợt thu | [Bộ lọc, đơn giá và sinh công nợ](docs/integration/flow3-fee-types-campaigns.md) | ADMIN, MANAGER, ACCOUNTANT đọc loại phí, quản lý đợt và sinh công nợ. Chỉ ADMIN tạo, sửa, ngừng loại phí. Xóa đợt yêu cầu ADMIN hoặc MANAGER. |
-| 4. Thanh toán | [Thu một phần, thu đủ, đóng góp và chi tiết căn–đợt](docs/integration/flow4-payments-statistics.md) | ADMIN, MANAGER, ACCOUNTANT tra cứu và thu tiền. |
-| 5. Xe và tiện ích | [Đăng ký xe, phí gửi xe và hóa đơn tiện ích](docs/integration/flow5-vehicles-utilities.md) | ADMIN, MANAGER, ACCOUNTANT quản lý xe và hóa đơn. Ngừng gửi, xóa xe hoặc xóa hóa đơn yêu cầu ADMIN hoặc MANAGER. |
-| 6. Thống kê | [Sáu endpoint, nguồn dữ liệu và đối soát](docs/integration/flow6-statistics.md) | ADMIN, MANAGER, ACCOUNTANT. |
+| 2. Cư trú | [Căn hộ, nhân khẩu, biến động và hiện diện](docs/integration/flow2-residency.md) | MANAGER toàn quyền với căn, cư dân và biến động. ACCOUNTANT chỉ đọc bản rút gọn: căn (`id`, `apartmentCode`, `areaM2`), cư dân (`id`, `apartmentId`, `fullName`) và biến động tóm tắt. ADMIN nhận `403`. |
+| 3. Loại phí và đợt thu | [Bộ lọc, đơn giá và sinh công nợ](docs/integration/flow3-fee-types-campaigns.md) | Chỉ ADMIN tạo, sửa, ngừng loại phí; cả ba vai trò đọc được loại phí. Chỉ ACCOUNTANT quản lý đợt thu: tạo, sửa, sinh công nợ, xóa. |
+| 4. Thanh toán | [Thu một phần, thu đủ, đóng góp và chi tiết căn–đợt](docs/integration/flow4-payments-statistics.md) | Chỉ ACCOUNTANT tra cứu và thu tiền. |
+| 5. Xe và tiện ích | [Đăng ký xe, phí gửi xe và hóa đơn tiện ích](docs/integration/flow5-vehicles-utilities.md) | Xe: MANAGER đăng ký, sửa, ngừng gửi; ACCOUNTANT chỉ xem. Hóa đơn tiện ích: chỉ ACCOUNTANT (kể cả xóa). ADMIN nhận `403` ở cả hai. |
+| 6. Thống kê | [Sáu endpoint, nguồn dữ liệu và đối soát](docs/integration/flow6-statistics.md) | ADMIN, MANAGER, ACCOUNTANT (chỉ xem). |
 
 Chạy từ thư mục gốc trên PowerShell 7.2+ sau khi đặt `JAVA_HOME`. Lệnh tạo một MySQL loopback tạm với thư mục dữ liệu và cổng riêng, dùng `database/bluemoon_schema.sql` và `database/bluemoon_seed.sql`, bật toàn bộ nhóm integration test và kiểm tra bootstrap qua HTTP:
 

@@ -1,7 +1,16 @@
-import { CheckOutlined, EditOutlined, KeyOutlined, LockOutlined, ReloadOutlined, UnlockOutlined } from '@ant-design/icons';
-import { App, Button, Card, Descriptions, Empty, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import {
+    CheckOutlined,
+    EditOutlined,
+    KeyOutlined,
+    LockOutlined,
+    ReloadOutlined,
+    SearchOutlined,
+    UnlockOutlined,
+} from '@ant-design/icons';
+import { App, Button, Card, Descriptions, Empty, Input, Popconfirm, Space, Table, Tabs, Tag, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../api/axiosClient';
+import { fetchAllPages } from '../api/fetchAllPages';
 import {
     approveAccount,
     changePassword,
@@ -19,8 +28,23 @@ import PageHeader from '../components/PageHeader';
 import ProfileFormModal from '../components/ProfileFormModal';
 import { getCurrentUser, hasRole } from '../utils/auth';
 import { ROLE } from '../utils/enums';
+import { byBoolean, byEnumLabel, byText, matchesSearch } from '../utils/table';
 
 const PAGE_SIZE = 10;
+
+/** Ô tìm kiếm dùng chung cho hai bảng tài khoản: lọc ngay khi gõ, không cần dấu. */
+function AccountSearch({ value, onChange, placeholder = 'Tìm tên đăng nhập, họ tên...' }) {
+    return (
+        <Input
+            placeholder={placeholder}
+            prefix={<SearchOutlined />}
+            allowClear
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            style={{ width: 320, marginBottom: 16 }}
+        />
+    );
+}
 
 /** Hồ sơ người đăng nhập: GET / PATCH /auth/me và đổi mật khẩu. */
 function ProfileTab() {
@@ -94,29 +118,29 @@ function ProfileTab() {
  */
 function PendingAccountsTab({ onForbidden, onCountChange, onApproved }) {
     const { message } = App.useApp();
-    const [data, setData] = useState({ items: [], totalElements: 0 });
-    const [page, setPage] = useState(0);
+    const [accounts, setAccounts] = useState([]);
+    const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [approving, setApproving] = useState(null);
 
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const result = await getPendingAccounts({ page, size: PAGE_SIZE });
-            // Trang hiện tại trống (vừa duyệt hết) thì lùi về trang trước
-            if (!result.items.length && page > 0) {
-                setPage(page - 1);
-                return;
-            }
-            setData(result);
-            onCountChange(result.totalElements);
+            const list = await fetchAllPages(getPendingAccounts);
+            setAccounts(list);
+            onCountChange(list.length);
         } catch (error) {
             if (error?.response?.status === 403) onForbidden();
             else message.error(getErrorMessage(error, 'Không tải được danh sách chờ duyệt'));
         } finally {
             setLoading(false);
         }
-    }, [page, message, onForbidden, onCountChange]);
+    }, [message, onForbidden, onCountChange]);
+
+    const filtered = useMemo(
+        () => accounts.filter((a) => matchesSearch(search, a.username, a.fullName)),
+        [accounts, search]
+    );
 
     useEffect(() => {
         load();
@@ -131,8 +155,13 @@ function PendingAccountsTab({ onForbidden, onCountChange, onApproved }) {
     };
 
     const columns = [
-        { title: 'Tên đăng nhập', dataIndex: 'username', render: (text) => <Typography.Text strong>{text}</Typography.Text> },
-        { title: 'Họ và tên', dataIndex: 'fullName' },
+        {
+            title: 'Tên đăng nhập',
+            dataIndex: 'username',
+            sorter: byText('username'),
+            render: (text) => <Typography.Text strong>{text}</Typography.Text>,
+        },
+        { title: 'Họ và tên', dataIndex: 'fullName', sorter: byText('fullName') },
         {
             title: 'Thao tác',
             key: 'actions',
@@ -155,19 +184,18 @@ function PendingAccountsTab({ onForbidden, onCountChange, onApproved }) {
                     Làm mới
                 </Button>
             </Space>
+            <AccountSearch value={search} onChange={setSearch} />
             <Table
                 rowKey="id"
                 loading={loading}
-                dataSource={data.items}
+                dataSource={filtered}
                 columns={columns}
-                locale={{ emptyText: <Empty description="Không có tài khoản nào chờ duyệt" /> }}
-                pagination={{
-                    current: page + 1,
-                    pageSize: PAGE_SIZE,
-                    total: data.totalElements,
-                    onChange: (p) => setPage(p - 1),
-                    hideOnSinglePage: true,
+                locale={{
+                    emptyText: (
+                        <Empty description={search ? 'Không có tài khoản phù hợp' : 'Không có tài khoản nào chờ duyệt'} />
+                    ),
                 }}
+                pagination={{ pageSize: PAGE_SIZE, hideOnSinglePage: true }}
             />
             <ApproveAccountModal
                 open={Boolean(approving)}
@@ -185,8 +213,8 @@ function PendingAccountsTab({ onForbidden, onCountChange, onApproved }) {
  */
 function AccountsTab({ onForbidden, reloadKey }) {
     const { message } = App.useApp();
-    const [data, setData] = useState({ items: [], totalElements: 0 });
-    const [page, setPage] = useState(0);
+    const [accounts, setAccounts] = useState([]);
+    const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [busyId, setBusyId] = useState(null);
     const currentUsername = getCurrentUser()?.username;
@@ -194,14 +222,19 @@ function AccountsTab({ onForbidden, reloadKey }) {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            setData(await getAccounts({ page, size: PAGE_SIZE }));
+            setAccounts(await fetchAllPages(getAccounts));
         } catch (error) {
             if (error?.response?.status === 403) onForbidden();
             else message.error(getErrorMessage(error, 'Không tải được danh sách tài khoản'));
         } finally {
             setLoading(false);
         }
-    }, [page, message, onForbidden]);
+    }, [message, onForbidden]);
+
+    const filtered = useMemo(
+        () => accounts.filter((a) => matchesSearch(search, a.username, a.fullName, a.email, ROLE[a.role]?.label)),
+        [accounts, search]
+    );
 
     useEffect(() => {
         load();
@@ -229,6 +262,7 @@ function AccountsTab({ onForbidden, reloadKey }) {
         {
             title: 'Tên đăng nhập',
             dataIndex: 'username',
+            sorter: byText('username'),
             render: (text) => (
                 <Space size={6}>
                     <Typography.Text strong>{text}</Typography.Text>
@@ -236,13 +270,20 @@ function AccountsTab({ onForbidden, reloadKey }) {
                 </Space>
             ),
         },
-        { title: 'Họ và tên', dataIndex: 'fullName' },
-        { title: 'Email', dataIndex: 'email', render: (v) => v || '—', responsive: ['lg'] },
-        { title: 'Vai trò', dataIndex: 'role', width: 140, render: (v) => <EnumTag map={ROLE} value={v} /> },
+        { title: 'Họ và tên', dataIndex: 'fullName', sorter: byText('fullName') },
+        { title: 'Email', dataIndex: 'email', sorter: byText('email'), render: (v) => v || '—', responsive: ['lg'] },
+        {
+            title: 'Vai trò',
+            dataIndex: 'role',
+            width: 140,
+            sorter: byEnumLabel('role', ROLE),
+            render: (v) => <EnumTag map={ROLE} value={v} />,
+        },
         {
             title: 'Trạng thái',
             dataIndex: 'active',
-            width: 130,
+            width: 140,
+            sorter: byBoolean('active'),
             render: (active) => (active ? <Tag color="success">Hoạt động</Tag> : <Tag color="default">Đã khóa</Tag>),
         },
         {
@@ -283,19 +324,14 @@ function AccountsTab({ onForbidden, reloadKey }) {
                     Làm mới
                 </Button>
             </Space>
+            <AccountSearch value={search} onChange={setSearch} placeholder="Tìm tên đăng nhập, họ tên, email, vai trò..." />
             <Table
                 rowKey="id"
                 loading={loading}
-                dataSource={data.items}
+                dataSource={filtered}
                 columns={columns}
-                locale={{ emptyText: <Empty description="Chưa có tài khoản nào" /> }}
-                pagination={{
-                    current: page + 1,
-                    pageSize: PAGE_SIZE,
-                    total: data.totalElements,
-                    onChange: (p) => setPage(p - 1),
-                    hideOnSinglePage: true,
-                }}
+                locale={{ emptyText: <Empty description={search ? 'Không có tài khoản phù hợp' : 'Chưa có tài khoản nào'} /> }}
+                pagination={{ pageSize: PAGE_SIZE, hideOnSinglePage: true }}
             />
         </>
     );

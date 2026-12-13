@@ -10,7 +10,6 @@ import com.bluemoon.exception.ResourceNotFoundException;
 import com.bluemoon.repository.ApartmentRepository;
 import com.bluemoon.repository.VehicleRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -122,11 +121,10 @@ public class VehicleService {
      *
      * @param id vehicle ID to update
      * @param request updated vehicle payload
-     * @param canDeactivate whether the caller may stop an active parking registration
      * @return updated {@link VehicleResponse}
      */
     @Transactional
-    public VehicleResponse update(Long id, VehicleRequest request, boolean canDeactivate) {
+    public VehicleResponse update(Long id, VehicleRequest request) {
         Vehicle vehicle = findForUpdate(id);
 
         Apartment apartment = findApartmentOrThrow(request.getApartmentId());
@@ -136,9 +134,6 @@ public class VehicleService {
                 ? validateStatus(request.getStatus())
                 : vehicle.getStatus();
 
-        if (!canDeactivate && STATUS_ACTIVE.equalsIgnoreCase(vehicle.getStatus()) && STATUS_INACTIVE.equals(targetStatus)) {
-            throw new AccessDeniedException("Chỉ quản trị viên hoặc quản lý được ngừng gửi xe.");
-        }
         if (STATUS_ACTIVE.equals(targetStatus)
                 && !APARTMENT_OCCUPIED.equalsIgnoreCase(apartment.getStatus())) {
             throw new BadRequestException(

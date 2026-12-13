@@ -2,13 +2,13 @@ import axiosClient, { USE_MOCK } from './axiosClient';
 import { mockApartments, mockDelay, mockError } from './mockData';
 
 /*
- * API Luồng 5 — thu hộ điện, nước, internet (docs/integration/flow5-vehicles-utilities.md).
+ * API Luồng 5 — thu hộ điện, nước, internet (docs/integration/flow5-vehicles-utilities.md). Chỉ ACCOUNTANT.
  *   GET    /utility-bills?apartmentId=&apartmentCode=&utilityType=&month=&year=&status= -> UtilityBillResponse[]
  *   POST   /utility-bills          -> 201 (409 trùng căn–loại–tháng–năm)
  *   POST   /utility-bills/batch    [UtilityBillRequest, ...] -> 201 mảng; chỉ ghi khi cả lô hợp lệ
  *   PUT    /utility-bills/{id}     -> 200 (400 nếu đã nộp)
  *   PUT    /utility-bills/{id}/pay -> 200 status DA_NOP, paymentDate do backend ghi
- *   DELETE /utility-bills/{id}     (ADMIN, MANAGER) -> 204 (400 nếu đã nộp)
+ *   DELETE /utility-bills/{id}     -> 204 (400 nếu đã nộp)
  */
 
 const cleanParams = (params = {}) =>

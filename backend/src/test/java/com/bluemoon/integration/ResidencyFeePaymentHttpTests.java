@@ -96,6 +96,20 @@ class ResidencyFeePaymentHttpTests {
         assertThat(billingUnit.propertyNames()).containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
         assertThat(billingUnit.path("id").asLong()).isEqualTo(source);
         api(403, "GET", "/api/residents/" + resident + "/details", accountant, null);
+        api(403, "GET", "/api/residents/" + resident, accountant, null);
+        api(403, "GET", "/api/apartments?apartmentCode=FROM-" + suffix, admin, null);
+        // ACCOUNTANT xem cư dân, căn và biến động cư trú ở dạng rút gọn
+        assertThat(api(200, "GET", "/api/apartments/" + source, accountant, null).propertyNames())
+                .containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
+        var residentSummary = api(200, "GET", "/api/residents?apartmentId=" + source, accountant, null)
+                .path("items").get(0);
+        assertThat(residentSummary.propertyNames()).containsExactlyInAnyOrder("id", "apartmentId", "fullName");
+        var eventSummary = api(200, "GET", "/api/residents/" + resident + "/residency-events", accountant, null)
+                .path("items").get(0);
+        assertThat(eventSummary.propertyNames()).containsExactlyInAnyOrder("id", "residentId", "changeType",
+                "startDate", "endDate", "apartmentId", "destinationApartmentId");
+        assertThat(api(200, "GET", "/api/apartments/" + source + "/residency-events", accountant, null)
+                .path("items").get(0).has("reason")).isFalse();
 
         long mandatory = feeType("BAT_BUOC", new BigDecimal("100.01"));
         long campaign = campaign(mandatory);
@@ -149,7 +163,7 @@ class ResidencyFeePaymentHttpTests {
         assertThat(after.path("totalAmountPaid").decimalValue().subtract(before.path("totalAmountPaid").decimalValue()))
                 .isEqualByComparingTo("6050.61");
         assertThat(after.path("unpaidPaymentCount").asLong()).isEqualTo(before.path("unpaidPaymentCount").asLong() - 1);
-        api(400, "DELETE", "/api/fee-campaigns/" + campaign, manager, null);
+        api(400, "DELETE", "/api/fee-campaigns/" + campaign, accountant, null);
         api(401, "GET", "/api/payments/" + paymentId, null, null);
     }
 
@@ -160,7 +174,7 @@ class ResidencyFeePaymentHttpTests {
         long campaign = campaign(feeType("BAT_BUOC", new BigDecimal("100.00")));
         long eligible = jdbc.sql("SELECT COUNT(*) FROM apartments WHERE status = 'OCCUPIED'")
                 .query(Long.class).single();
-        var generate = request("POST", "/api/fee-campaigns/" + campaign + "/generate-payments", manager, Map.of()).build();
+        var generate = request("POST", "/api/fee-campaigns/" + campaign + "/generate-payments", accountant, Map.of()).build();
 
         var results = sendConcurrently(generate).stream().map(response -> json(200, response)).toList();
         assertThat(results).extracting(result -> result.path("generatedCount").asLong())
@@ -197,7 +211,7 @@ class ResidencyFeePaymentHttpTests {
     void concurrentVoluntaryContributionsAccumulateInOneRecordAndReportTheTotal() throws Exception {
         long apartment = apartment("DONOR", "OCCUPIED");
         long campaign = campaign(feeType("TU_NGUYEN", BigDecimal.ZERO));
-        api(400, "POST", "/api/fee-campaigns/" + campaign + "/generate-payments", manager, Map.of());
+        api(400, "POST", "/api/fee-campaigns/" + campaign + "/generate-payments", accountant, Map.of());
 
         var responses = concurrentPayments(apartment, campaign, new BigDecimal("10.25"));
         var contributions = responses.stream().map(response -> json(200, response)).toList();
@@ -250,7 +264,7 @@ class ResidencyFeePaymentHttpTests {
     }
 
     private long campaign(long feeType) throws Exception {
-        long id = api(201, "POST", "/api/fee-campaigns", manager, Map.of("feeTypeId", feeType,
+        long id = api(201, "POST", "/api/fee-campaigns", accountant, Map.of("feeTypeId", feeType,
                 "title", "Integration " + suffix, "billingYear", 2026, "billingMonth", 11, "startDate", "2026-11-01"))
                 .path("id").asLong();
         campaigns.add(id);
@@ -258,7 +272,7 @@ class ResidencyFeePaymentHttpTests {
     }
 
     private JsonNode generate(long campaign) throws Exception {
-        return api(200, "POST", "/api/fee-campaigns/" + campaign + "/generate-payments", manager, Map.of());
+        return api(200, "POST", "/api/fee-campaigns/" + campaign + "/generate-payments", accountant, Map.of());
     }
 
     private JsonNode pay(long apartment, long campaign, BigDecimal amount, int expected) throws Exception {

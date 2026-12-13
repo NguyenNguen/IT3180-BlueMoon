@@ -188,7 +188,11 @@ class ResidencyHttpTests {
             }
 
             String accountantToken = loginToken(accountant, password);
-            assertError(403, requestWithToken("GET", residents, accountantToken, null));
+            var summaries = mapper.readTree(requestWithToken("GET", residents, accountantToken, null).body()).get("items");
+            assertThat(summaries.size()).isEqualTo(2);
+            for (var summary : summaries) {
+                assertThat(summary.propertyNames()).containsExactlyInAnyOrder("id", "apartmentId", "fullName");
+            }
 
             assertThat(requestWithToken("POST", adminUserPath + "/lock", adminToken, null).statusCode()).isEqualTo(204);
             assertError(401, requestWithToken("GET", residents, managerToken, null));
@@ -228,12 +232,18 @@ class ResidencyHttpTests {
     }
 
     @Test
-    void managerCanReadAndPatchApartmentAndReadHistoryWhileOtherRolesAreDenied() throws Exception {
+    void managerCanReadAndPatchApartmentAndReadHistoryWhileAccountantOnlyReadsSummaries() throws Exception {
         assertError(403, request("POST", "/api/apartments", "admin", "{}"));
-        assertError(403, request("GET", "/api/apartments/42", "ketoan1", null));
+        assertError(403, request("GET", "/api/apartments/42", "admin", null));
         assertError(403, request("PATCH", "/api/apartments/42", "ketoan1", "{}"));
         assertError(403, request("POST", "/api/residents", "ketoan1", "{}"));
-        assertError(403, request("GET", "/api/residents/81/residency-events", "ketoan1", null));
+        assertError(403, request("GET", "/api/residents/81/residency-events", "admin", null));
+        // ACCOUNTANT chỉ đọc bản rút gọn
+        var apartmentSummary = request("GET", "/api/apartments/42", "ketoan1", null);
+        assertThat(apartmentSummary.statusCode()).isEqualTo(200);
+        assertThat(mapper.readTree(apartmentSummary.body()).propertyNames())
+                .containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
+        assertThat(request("GET", "/api/residents/81/residency-events", "ketoan1", null).statusCode()).isEqualTo(200);
         assertThat(request("GET", "/api/apartments/42", "manager1", null).statusCode()).isEqualTo(200);
         assertThat(request("PATCH", "/api/apartments/42", "manager1", "{\"floor\":11}").statusCode()).isEqualTo(200);
         assertThat(request("GET", "/api/residents/81/residency-events", "manager1", null).statusCode()).isEqualTo(200);

@@ -15,8 +15,7 @@ const toFormValues = (vehicle) => ({
  * - vehicle: null khi đăng ký mới, VehicleResponse khi sửa.
  * - apartments: danh sách căn hộ cho ô chọn căn hộ.
  * - defaultApartmentId: chọn sẵn căn hộ (không bắt buộc).
- * Khi sửa mà không đổi trạng thái thì không gửi status (backend giữ nguyên). ACCOUNTANT không được
- * chuyển xe đang gửi sang ngừng gửi (403), việc đó dành cho ADMIN / MANAGER.
+ * Khi sửa mà không đổi trạng thái thì không gửi status (backend giữ nguyên). Chỉ MANAGER mở được popup này.
  */
 export default function VehicleFormModal({ open, vehicle, apartments, defaultApartmentId, onCancel, onSubmit }) {
     const toRequest = ({ status, ...values }) => ({

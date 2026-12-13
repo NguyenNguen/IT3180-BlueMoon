@@ -225,11 +225,21 @@ class ResidencyLifecycleHttpTests {
         var summary = get(APARTMENTS + "?apartmentCode=A-" + suffix, accountant).path("items").get(0);
         assertThat(summary.propertyNames()).containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
         assertThat(summary.path("id").asLong()).isEqualTo(a);
+        // ACCOUNTANT đọc bản rút gọn của căn, cư dân và biến động; không xem được hồ sơ chi tiết
+        assertThat(get(APARTMENTS + "/" + a, accountant).propertyNames())
+                .containsExactlyInAnyOrder("id", "apartmentCode", "areaM2");
+        assertThat(get(RESIDENTS + "?apartmentId=" + a, accountant).path("items").get(0).propertyNames())
+                .containsExactlyInAnyOrder("id", "apartmentId", "fullName");
+        assertThat(get(path + EVENTS, accountant).path("items").get(0).has("reason")).isFalse();
+        assertThat(get(APARTMENTS + "/" + a + EVENTS, accountant).path("items").get(0).has("recordedBy")).isFalse();
+        for (String route : List.of(path, path + "/details")) {
+            json(403, send("GET", route, accountant, null));
+        }
+        for (String route : List.of(APARTMENTS + "/" + a, APARTMENTS + "/" + a + EVENTS, path,
+                path + "/details", path + EVENTS, RESIDENTS + "?apartmentId=" + a)) {
+            json(403, send("GET", route, admin, null));
+        }
         for (String roleToken : List.of(accountant, admin)) {
-            for (String route : List.of(APARTMENTS + "/" + a, APARTMENTS + "/" + a + EVENTS, path,
-                    path + "/details", path + EVENTS, RESIDENTS + "?apartmentId=" + a)) {
-                json(403, send("GET", route, roleToken, null));
-            }
             json(403, send("POST", APARTMENTS, roleToken, "{}"));
             json(403, send("PATCH", APARTMENTS + "/" + a, roleToken, "{}"));
             json(403, send("POST", RESIDENTS, roleToken, "{}"));

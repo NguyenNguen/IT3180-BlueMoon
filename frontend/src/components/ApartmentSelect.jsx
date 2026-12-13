@@ -1,4 +1,5 @@
 import { Select } from 'antd';
+import { matchesSearch } from '../utils/table';
 
 /**
  * Ô chọn căn hộ, gõ để tìm theo mã căn hộ hoặc tên chủ hộ.
@@ -13,7 +14,7 @@ export default function ApartmentSelect({ apartments = [], ...props }) {
 
     return (
         <Select
-            showSearch={{ optionFilterProp: 'label' }}
+            showSearch={{ filterOption: (input, option) => matchesSearch(input, option.label) }}
             placeholder="Chọn căn hộ"
             options={options}
             {...props}

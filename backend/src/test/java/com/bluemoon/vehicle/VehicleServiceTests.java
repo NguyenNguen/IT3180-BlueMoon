@@ -132,7 +132,7 @@ class VehicleServiceTests {
         moveRequest.setVehicleType("XE_MAY");
         moveRequest.setStatus("ACTIVE");
 
-        assertThatThrownBy(() -> vehicleService.update(7L, moveRequest, true))
+        assertThatThrownBy(() -> vehicleService.update(7L, moveRequest))
                 .isInstanceOf(BadRequestException.class);
     }
 

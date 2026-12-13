@@ -93,9 +93,9 @@ Mật khẩu của các tài khoản trong seed là hash giả, **không đăng 
 
    | Tài khoản | Vai trò | Dùng để test |
    | --- | --- | --- |
-   | `admin` | ADMIN | Khoản thu, duyệt tài khoản, thu phí, xe, tiện ích, thống kê |
-   | `manager1` | MANAGER | Căn hộ, nhân khẩu, đợt thu, thu phí, xe, tiện ích, thống kê |
-   | `ketoan1` | ACCOUNTANT | Đợt thu, thu phí, xe, tiện ích, thống kê |
+   | `admin` | ADMIN | Duyệt / khóa tài khoản, khoản thu (loại phí), thống kê |
+   | `manager1` | MANAGER | Căn hộ, nhân khẩu, biến động cư trú, xe, thống kê |
+   | `ketoan1` | ACCOUNTANT | Đợt thu, thu phí, tiện ích, thống kê; xem căn hộ / nhân khẩu / xe ở dạng rút gọn |
 
    Test duyệt tài khoản: đăng ký thêm một tài khoản mới, đăng nhập `admin` → **Tài khoản → Chờ duyệt** → duyệt và chọn vai trò. (`pending_user` trong seed đã có vai trò nên không hiện ở danh sách chờ duyệt.)
 

@@ -1,6 +1,6 @@
 # Luồng 6 | Hợp đồng API thống kê
 
-Cả sáu endpoint do `StatisticController` phục vụ dưới `/api/statistics`. Gửi `Authorization: Bearer <token>` với vai trò `ADMIN`, `MANAGER` hoặc `ACCOUNTANT`. Thiếu JWT hợp lệ trả `401`. Vai trò ngoài danh sách trả `403`.
+Cả sáu endpoint do `StatisticController` phục vụ dưới `/api/statistics`. Gửi `Authorization: Bearer <token>` với vai trò `ADMIN`, `MANAGER` hoặc `ACCOUNTANT`; thống kê chỉ đọc nên cả ba vai trò đều xem được. Thiếu JWT hợp lệ trả `401`. Vai trò ngoài danh sách trả `403`.
 
 ## Endpoint và bộ lọc
 

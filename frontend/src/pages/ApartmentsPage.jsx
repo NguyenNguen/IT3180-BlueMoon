@@ -1,4 +1,4 @@
-import { DownloadOutlined, EditOutlined, EyeOutlined, PlusOutlined, TeamOutlined } from '@ant-design/icons';
+import { DownloadOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { App, Button, Card, Descriptions, Drawer, Input, Space, Table, Tabs, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,7 +7,6 @@ import {
     createApartment,
     getAllApartments,
     getApartmentEvents,
-    getApartments,
     getResidents,
     updateApartment,
 } from '../api/residencyApi';
@@ -16,8 +15,10 @@ import ApartmentFormModal from '../components/ApartmentFormModal';
 import EnumTag from '../components/EnumTag';
 import PageHeader from '../components/PageHeader';
 import ResidencyEventTable from '../components/ResidencyEventTable';
+import { hasRole } from '../utils/auth';
 import { formatDate } from '../utils/format';
 import { APARTMENT_STATUS, APARTMENT_TYPE } from '../utils/enums';
+import { byEnumLabel, byNumber, byText, matchesSearch } from '../utils/table';
 
 const PAGE_SIZE = 10;
 
@@ -42,8 +43,11 @@ function exportCsv(apartments) {
     URL.revokeObjectURL(url);
 }
 
-/** Chi tiết căn: thông tin căn, cư dân đang ghi nhận và lịch sử biến động của căn. */
-function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
+/**
+ * Chi tiết căn: thông tin căn, cư dân đang ghi nhận và lịch sử biến động của căn.
+ * canEdit = false (ACCOUNTANT): backend chỉ trả bản rút gọn nên chỉ hiện diện tích, tên cư dân và biến động tóm tắt.
+ */
+function ApartmentDetailDrawer({ apartment, apartmentCodes, canEdit, onClose, onEdit }) {
     const { message } = App.useApp();
     const navigate = useNavigate();
     const [residents, setResidents] = useState({ items: [], totalElements: 0 });
@@ -70,15 +74,17 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
             extra={
                 apartment && (
                     <Space>
-                        <Button icon={<EditOutlined />} onClick={() => onEdit(apartment)}>
-                            Sửa
-                        </Button>
+                        {canEdit && (
+                            <Button icon={<EditOutlined />} onClick={() => onEdit(apartment)}>
+                                Sửa
+                            </Button>
+                        )}
                         <Button
                             type="primary"
                             icon={<TeamOutlined />}
                             onClick={() => navigate(`/residents?apartmentId=${apartment.id}`)}
                         >
-                            Quản lý nhân khẩu
+                            {canEdit ? 'Quản lý nhân khẩu' : 'Xem nhân khẩu'}
                         </Button>
                     </Space>
                 )
@@ -91,13 +97,17 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
                         size="small"
                         column={2}
                         style={{ marginBottom: 16 }}
-                        items={[
-                            { key: 'floor', label: 'Tầng', children: apartment.floor },
-                            { key: 'area', label: 'Diện tích', children: `${apartment.areaM2} m²` },
-                            { key: 'type', label: 'Loại căn', children: <EnumTag map={APARTMENT_TYPE} value={apartment.apartmentType} /> },
-                            { key: 'status', label: 'Trạng thái', children: <EnumTag map={APARTMENT_STATUS} value={apartment.status} /> },
-                            { key: 'owner', label: 'Chủ căn', span: 2, children: ownerText(apartment) },
-                        ]}
+                        items={
+                            canEdit
+                                ? [
+                                      { key: 'floor', label: 'Tầng', children: apartment.floor },
+                                      { key: 'area', label: 'Diện tích', children: `${apartment.areaM2} m²` },
+                                      { key: 'type', label: 'Loại căn', children: <EnumTag map={APARTMENT_TYPE} value={apartment.apartmentType} /> },
+                                      { key: 'status', label: 'Trạng thái', children: <EnumTag map={APARTMENT_STATUS} value={apartment.status} /> },
+                                      { key: 'owner', label: 'Chủ căn', span: 2, children: ownerText(apartment) },
+                                  ]
+                                : [{ key: 'area', label: 'Diện tích', span: 2, children: `${apartment.areaM2} m²` }]
+                        }
                     />
                     <Tabs
                         items={[
@@ -114,8 +124,8 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
                                         locale={{ emptyText: 'Chưa có cư dân nào được ghi nhận' }}
                                         columns={[
                                             { title: 'Họ và tên', dataIndex: 'fullName' },
-                                            { title: 'Ngày sinh', dataIndex: 'dateOfBirth', render: formatDate },
-                                        ]}
+                                            canEdit && { title: 'Ngày sinh', dataIndex: 'dateOfBirth', render: formatDate },
+                                        ].filter(Boolean)}
                                     />
                                 ),
                             },
@@ -127,6 +137,7 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
                                         fetchPage={fetchEvents}
                                         apartmentCodes={apartmentCodes}
                                         residentNames={residentNames}
+                                        brief={!canEdit}
                                     />
                                 ),
                             },
@@ -144,48 +155,42 @@ function ApartmentDetailDrawer({ apartment, apartmentCodes, onClose, onEdit }) {
 }
 
 /**
- * Quản lý căn hộ (Luồng 2). Xem / thêm / sửa: MANAGER. ACCOUNTANT chỉ nhận danh sách rút gọn, ADMIN nhận 403.
+ * Quản lý căn hộ (Luồng 2). Xem / thêm / sửa: MANAGER. ACCOUNTANT chỉ xem bản rút gọn (mã căn, diện tích), ADMIN nhận 403.
  * Backend chưa có API xoá căn hộ.
  */
 export default function ApartmentsPage() {
     const { message } = App.useApp();
-    const [data, setData] = useState({ items: [], totalElements: 0 });
-    const [page, setPage] = useState(0);
-    const [code, setCode] = useState('');
+    const canEdit = hasRole(['MANAGER']);
+    const [apartments, setApartments] = useState([]);
+    const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [modal, setModal] = useState({ open: false, apartment: null });
     const [detail, setDetail] = useState(null);
-    const [apartmentCodes, setApartmentCodes] = useState(new Map());
 
+    // Tải toàn bộ căn để sắp xếp / tìm kiếm trên cả danh sách, không chỉ trang đang xem.
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            setData(await getApartments({ apartmentCode: code || undefined, page, size: PAGE_SIZE }));
+            setApartments(await getAllApartments());
         } catch (error) {
             message.error(getErrorMessage(error, 'Không tải được danh sách căn hộ'));
         } finally {
             setLoading(false);
         }
-    }, [code, page, message]);
-
-    const loadCodes = useCallback(() => {
-        getAllApartments()
-            .then((list) => setApartmentCodes(new Map(list.map((a) => [a.id, a.apartmentCode]))))
-            .catch(() => {});
-    }, []);
+    }, [message]);
 
     useEffect(() => {
         load();
     }, [load]);
 
-    useEffect(() => {
-        loadCodes();
-    }, [loadCodes]);
-
-    const handleSearch = (value) => {
-        setPage(0);
-        setCode(value.trim().toUpperCase());
-    };
+    const apartmentCodes = useMemo(() => new Map(apartments.map((a) => [a.id, a.apartmentCode])), [apartments]);
+    const filtered = useMemo(
+        () =>
+            apartments
+                .filter((a) => matchesSearch(search, a.apartmentCode, a.ownerName, a.ownerPhone))
+                .sort(byText('apartmentCode')),
+        [apartments, search]
+    );
 
     const closeModal = () => setModal({ open: false, apartment: null });
 
@@ -196,25 +201,32 @@ export default function ApartmentsPage() {
         closeModal();
         if (detail?.id === saved.id) setDetail(saved);
         load();
-        loadCodes();
     };
 
     const columns = [
         {
             title: 'Mã căn',
             dataIndex: 'apartmentCode',
+            sorter: byText('apartmentCode'),
             render: (text, record) => (
                 <Typography.Link strong onClick={() => setDetail(record)}>
                     {text}
                 </Typography.Link>
             ),
         },
-        { title: 'Tầng', dataIndex: 'floor', width: 80 },
-        { title: 'Diện tích', dataIndex: 'areaM2', width: 110, render: (v) => `${v} m²` },
-        { title: 'Loại căn', dataIndex: 'apartmentType', width: 120, render: (v) => <EnumTag map={APARTMENT_TYPE} value={v} /> },
-        {
+        canEdit && { title: 'Tầng', dataIndex: 'floor', width: 90, sorter: byNumber('floor') },
+        { title: 'Diện tích', dataIndex: 'areaM2', width: 120, sorter: byNumber('areaM2'), render: (v) => `${v} m²` },
+        canEdit && {
+            title: 'Loại căn',
+            dataIndex: 'apartmentType',
+            width: 130,
+            sorter: byEnumLabel('apartmentType', APARTMENT_TYPE),
+            render: (v) => <EnumTag map={APARTMENT_TYPE} value={v} />,
+        },
+        canEdit && {
             title: 'Chủ căn',
             key: 'owner',
+            sorter: byText('ownerName'),
             render: (_, a) =>
                 a.ownerName ? (
                     <div>
@@ -227,7 +239,13 @@ export default function ApartmentsPage() {
                     <Typography.Text type="secondary">Chưa có</Typography.Text>
                 ),
         },
-        { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <EnumTag map={APARTMENT_STATUS} value={v} /> },
+        canEdit && {
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            width: 130,
+            sorter: byEnumLabel('status', APARTMENT_STATUS),
+            render: (v) => <EnumTag map={APARTMENT_STATUS} value={v} />,
+        },
         {
             title: 'Thao tác',
             key: 'actions',
@@ -235,54 +253,53 @@ export default function ApartmentsPage() {
             render: (_, record) => (
                 <Space size="small">
                     <Button type="text" icon={<EyeOutlined />} title="Chi tiết" onClick={() => setDetail(record)} />
-                    <Button
-                        type="text"
-                        icon={<EditOutlined />}
-                        title="Sửa"
-                        onClick={() => setModal({ open: true, apartment: record })}
-                    />
+                    {canEdit && (
+                        <Button
+                            type="text"
+                            icon={<EditOutlined />}
+                            title="Sửa"
+                            onClick={() => setModal({ open: true, apartment: record })}
+                        />
+                    )}
                 </Space>
             ),
         },
-    ];
+    ].filter(Boolean);
 
     return (
         <>
             <PageHeader
                 title="Quản lý căn hộ"
                 extra={
-                    <Space wrap>
-                        <Button icon={<DownloadOutlined />} onClick={() => exportCsv(data.items)} disabled={!data.items.length}>
-                            Xuất Excel
-                        </Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, apartment: null })}>
-                            Thêm căn hộ
-                        </Button>
-                    </Space>
+                    canEdit && (
+                        <Space wrap>
+                            <Button icon={<DownloadOutlined />} onClick={() => exportCsv(filtered)} disabled={!filtered.length}>
+                                Xuất Excel
+                            </Button>
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, apartment: null })}>
+                                Thêm căn hộ
+                            </Button>
+                        </Space>
+                    )
                 }
             />
 
             <Card>
-                <Input.Search
-                    placeholder="Nhập đúng mã căn, VD: P601"
+                <Input
+                    placeholder={canEdit ? 'Tìm mã căn, chủ căn, SĐT...' : 'Tìm mã căn...'}
+                    prefix={<SearchOutlined />}
                     allowClear
-                    enterButton
-                    onSearch={handleSearch}
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
                     style={{ width: 300, marginBottom: 16 }}
                 />
                 <Table
                     rowKey="id"
                     loading={loading}
-                    dataSource={data.items}
+                    dataSource={filtered}
                     columns={columns}
-                    scroll={{ x: 900 }}
-                    pagination={{
-                        current: page + 1,
-                        pageSize: PAGE_SIZE,
-                        total: data.totalElements,
-                        onChange: (p) => setPage(p - 1),
-                        showTotal: (total) => `${total} căn hộ`,
-                    }}
+                    scroll={canEdit ? { x: 900 } : undefined}
+                    pagination={{ pageSize: PAGE_SIZE, showTotal: (total) => `${total} căn hộ`, hideOnSinglePage: true }}
                 />
             </Card>
 
@@ -291,6 +308,7 @@ export default function ApartmentsPage() {
             <ApartmentDetailDrawer
                 apartment={detail}
                 apartmentCodes={apartmentCodes}
+                canEdit={canEdit}
                 onClose={() => setDetail(null)}
                 onEdit={(apartment) => setModal({ open: true, apartment })}
             />

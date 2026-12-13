@@ -1,4 +1,4 @@
-import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import {
     App,
     Button,
@@ -7,6 +7,7 @@ import {
     DatePicker,
     Drawer,
     Empty,
+    Input,
     Popconfirm,
     Row,
     Select,
@@ -33,6 +34,7 @@ import PageHeader from '../components/PageHeader';
 import { hasRole } from '../utils/auth';
 import { FEE_CATEGORY, PAYMENT_STATUS, VEHICLE_TYPE } from '../utils/enums';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
+import { byDate, byEnumLabel, byNumber, byText, matchesSearch } from '../utils/table';
 
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: `Tháng ${i + 1}` }));
 
@@ -40,6 +42,9 @@ const formatPeriod = (c) =>
     c.billingMonth ? `${String(c.billingMonth).padStart(2, '0')}/${c.billingYear}` : `Năm ${c.billingYear}`;
 
 const sumBy = (list, key) => list.reduce((sum, item) => sum + Number(item[key] || 0), 0);
+
+/** So sánh kỳ thu: theo năm rồi theo tháng (đợt theo năm, không có tháng, đứng trước các tháng của năm đó). */
+const byPeriod = (a, b) => a.billingYear - b.billingYear || (a.billingMonth ?? 0) - (b.billingMonth ?? 0);
 
 /** Nút sinh công nợ: đợt tự nguyện không sinh nợ (backend trả 400). */
 function GenerateButton({ campaign, onGenerate, label, ...props }) {
@@ -128,7 +133,7 @@ function CampaignDetailDrawer({ campaign, reloadKey, onClose, onGenerate }) {
                         rowKey="id"
                         size="small"
                         loading={loading}
-                        dataSource={payments}
+                        dataSource={[...payments].sort(byText('apartmentCode'))}
                         pagination={{ pageSize: 10 }}
                         locale={{
                             emptyText: (
@@ -140,13 +145,32 @@ function CampaignDetailDrawer({ campaign, reloadKey, onClose, onGenerate }) {
                             ),
                         }}
                         columns={[
-                            { title: 'Căn hộ', dataIndex: 'apartmentCode' },
+                            { title: 'Căn hộ', dataIndex: 'apartmentCode', sorter: byText('apartmentCode') },
                             ...(isVoluntary
                                 ? []
-                                : [{ title: 'Phải nộp', dataIndex: 'amountDue', align: 'right', render: formatCurrency }]),
-                            { title: 'Đã nộp', dataIndex: 'amountPaid', align: 'right', render: formatCurrency },
-                            { title: 'Trạng thái', dataIndex: 'status', render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
-                            { title: 'Ngày nộp', dataIndex: 'paymentDate', render: formatDateTime },
+                                : [
+                                      {
+                                          title: 'Phải nộp',
+                                          dataIndex: 'amountDue',
+                                          align: 'right',
+                                          sorter: byNumber('amountDue'),
+                                          render: formatCurrency,
+                                      },
+                                  ]),
+                            {
+                                title: 'Đã nộp',
+                                dataIndex: 'amountPaid',
+                                align: 'right',
+                                sorter: byNumber('amountPaid'),
+                                render: formatCurrency,
+                            },
+                            {
+                                title: 'Trạng thái',
+                                dataIndex: 'status',
+                                sorter: byEnumLabel('status', PAYMENT_STATUS),
+                                render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} />,
+                            },
+                            { title: 'Ngày nộp', dataIndex: 'paymentDate', sorter: byDate('paymentDate'), render: formatDateTime },
                         ]}
                     />
                 </>
@@ -156,16 +180,17 @@ function CampaignDetailDrawer({ campaign, reloadKey, onClose, onGenerate }) {
 }
 
 /**
- * Quản lý đợt thu (Luồng 3B). Xem / tạo / sửa / sinh công nợ: ADMIN, MANAGER, ACCOUNTANT. Xoá: ADMIN, MANAGER.
+ * Quản lý đợt thu (Luồng 3B). Xem / tạo / sửa / sinh công nợ / xoá: chỉ ACCOUNTANT.
  */
 export default function FeeCampaignsPage() {
     const { message } = App.useApp();
-    const canDelete = hasRole(['ADMIN', 'MANAGER']);
+    const canDelete = hasRole(['ACCOUNTANT']);
 
     const [campaigns, setCampaigns] = useState([]);
     const [feeTypes, setFeeTypes] = useState([]);
     const [loading, setLoading] = useState(false);
     const [filters, setFilters] = useState({ year: undefined, month: undefined, feeTypeId: undefined });
+    const [search, setSearch] = useState('');
     const [modal, setModal] = useState({ open: false, campaign: null });
     const [detail, setDetail] = useState(null);
     const [detailReloadKey, setDetailReloadKey] = useState(0);
@@ -192,12 +217,13 @@ export default function FeeCampaignsPage() {
     }, [message]);
 
     const feeTypeFilterOptions = useMemo(() => feeTypes.map((f) => ({ value: f.id, label: f.name })), [feeTypes]);
+    // Mặc định: đợt mới nhất lên đầu; bấm tiêu đề cột để sắp xếp khác.
     const sortedCampaigns = useMemo(
         () =>
-            [...campaigns].sort(
-                (a, b) => b.billingYear - a.billingYear || (b.billingMonth ?? 0) - (a.billingMonth ?? 0) || b.id - a.id
-            ),
-        [campaigns]
+            campaigns
+                .filter((c) => matchesSearch(search, c.title, c.feeTypeName, c.createdByName))
+                .sort((a, b) => byPeriod(b, a) || b.id - a.id),
+        [campaigns, search]
     );
 
     const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value ?? undefined }));
@@ -237,6 +263,7 @@ export default function FeeCampaignsPage() {
         {
             title: 'Đợt thu',
             dataIndex: 'title',
+            sorter: byText('title'),
             render: (title, record) => (
                 <div>
                     <Typography.Link strong onClick={() => setDetail(record)}>
@@ -254,6 +281,7 @@ export default function FeeCampaignsPage() {
             title: 'Nhóm phí',
             dataIndex: 'feeCategory',
             width: 170,
+            sorter: byEnumLabel('feeCategory', FEE_CATEGORY),
             render: (value, record) => (
                 <Space size={4} wrap>
                     <EnumTag map={FEE_CATEGORY} value={value} />
@@ -261,22 +289,24 @@ export default function FeeCampaignsPage() {
                 </Space>
             ),
         },
-        { title: 'Kỳ thu', key: 'period', width: 110, render: (_, record) => formatPeriod(record) },
+        { title: 'Kỳ thu', key: 'period', width: 110, sorter: byPeriod, render: (_, record) => formatPeriod(record) },
         {
             title: 'Đơn giá chốt',
             dataIndex: 'unitPrice',
-            width: 140,
+            width: 150,
             align: 'right',
+            sorter: byNumber((c) => (c.feeCategory === 'TU_NGUYEN' ? null : c.unitPrice)),
             render: (value, record) =>
                 record.feeCategory === 'TU_NGUYEN' ? <Typography.Text type="secondary">Tuỳ tâm</Typography.Text> : formatCurrency(value),
         },
         {
             title: 'Thời gian thu',
             key: 'dates',
-            width: 200,
+            width: 210,
+            sorter: byDate('startDate'),
             render: (_, record) => `${formatDate(record.startDate)} → ${record.dueDate ? formatDate(record.dueDate) : '…'}`,
         },
-        { title: 'Người tạo', dataIndex: 'createdByName', width: 150 },
+        { title: 'Người tạo', dataIndex: 'createdByName', width: 150, sorter: byText('createdByName') },
         {
             title: 'Thao tác',
             key: 'actions',
@@ -316,6 +346,14 @@ export default function FeeCampaignsPage() {
 
             <Card>
                 <Space wrap style={{ marginBottom: 16 }}>
+                    <Input
+                        placeholder="Tìm tên đợt, khoản thu, người tạo..."
+                        prefix={<SearchOutlined />}
+                        allowClear
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        style={{ width: 280 }}
+                    />
                     <DatePicker
                         picker="year"
                         placeholder="Năm"

@@ -59,8 +59,28 @@ class VehicleFlowTests {
         // Chưa đăng nhập -> 401
         mvc.perform(get("/api/vehicles")).andExpect(status().isUnauthorized());
 
-        // Chặn đăng ký xe cho căn hộ đang trống -> 400
+        // ADMIN không được xem xe; ACCOUNTANT chỉ xem -> 403 / 200
+        mvc.perform(get("/api/vehicles").header("Authorization", admin)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/vehicles").header("Authorization", accountant)).andExpect(status().isOk());
         mvc.perform(post("/api/vehicles").header("Authorization", accountant)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "apartmentId", occupiedAptId,
+                                "licensePlate", plate,
+                                "vehicleType", "XE_MAY"
+                        ))))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/vehicles").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "apartmentId", occupiedAptId,
+                                "licensePlate", plate,
+                                "vehicleType", "XE_MAY"
+                        ))))
+                .andExpect(status().isForbidden());
+
+        // Chặn đăng ký xe cho căn hộ đang trống -> 400
+        mvc.perform(post("/api/vehicles").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", vacantAptId,
@@ -70,7 +90,7 @@ class VehicleFlowTests {
                 .andExpect(status().isBadRequest());
 
         // Chặn ngày đăng ký tương lai -> 400
-        mvc.perform(post("/api/vehicles").header("Authorization", accountant)
+        mvc.perform(post("/api/vehicles").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", occupiedAptId,
@@ -80,8 +100,8 @@ class VehicleFlowTests {
                         ))))
                 .andExpect(status().isBadRequest());
 
-        // ACCOUNTANT được phép thêm và sửa xe -> 201 / 200
-        String createdJson = mvc.perform(post("/api/vehicles").header("Authorization", accountant)
+        // MANAGER thêm xe -> 201
+        String createdJson = mvc.perform(post("/api/vehicles").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", occupiedAptId,
@@ -105,8 +125,8 @@ class VehicleFlowTests {
                         ))))
                 .andExpect(status().isConflict());
 
-        // ACCOUNTANT sửa thông tin xe -> 200
-        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", accountant)
+        // MANAGER sửa thông tin xe -> 200
+        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", occupiedAptId,
@@ -118,12 +138,14 @@ class VehicleFlowTests {
                 .andExpect(jsonPath("$.vehicleType").value("O_TO"))
                 .andExpect(jsonPath("$.ownerName").value("Chủ xe B"));
 
-        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", accountant)
+        mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                                 "apartmentId", vacantAptId, "licensePlate", plate, "vehicleType", "O_TO"))))
                 .andExpect(status().isBadRequest());
 
-        // ACCOUNTANT không được hủy / xóa xe -> 403
+        // ACCOUNTANT chỉ xem được xe, không được sửa / hủy / xóa -> 200 / 403
+        mvc.perform(get("/api/vehicles/" + vehicleId).header("Authorization", accountant))
+                .andExpect(status().isOk());
         mvc.perform(put("/api/vehicles/" + vehicleId).header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                                 "apartmentId", occupiedAptId, "licensePlate", plate, "vehicleType", "O_TO",
@@ -144,6 +166,8 @@ class VehicleFlowTests {
         mvc.perform(patch("/api/vehicles/" + vehicleId + "/deactivate").header("Authorization", manager))
                 .andExpect(status().isBadRequest());
         mvc.perform(delete("/api/vehicles/" + vehicleId).header("Authorization", admin))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/vehicles/" + vehicleId).header("Authorization", manager))
                 .andExpect(status().isNoContent());
         mvc.perform(get("/api/vehicles/" + vehicleId).header("Authorization", manager))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INACTIVE"));
@@ -165,7 +189,7 @@ class VehicleFlowTests {
         String plate1 = "29M1-" + shortId().toUpperCase();
         String plate2 = "29M2-" + shortId().toUpperCase();
 
-        String v1Json = mvc.perform(post("/api/vehicles").header("Authorization", accountant)
+        String v1Json = mvc.perform(post("/api/vehicles").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", aptId,
@@ -177,7 +201,7 @@ class VehicleFlowTests {
                 .andReturn().getResponse().getContentAsString();
         long v1Id = json.readTree(v1Json).get("id").asLong();
 
-        mvc.perform(post("/api/vehicles").header("Authorization", accountant)
+        mvc.perform(post("/api/vehicles").header("Authorization", manager)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "apartmentId", aptId,
@@ -187,7 +211,7 @@ class VehicleFlowTests {
                 .andExpect(status().isCreated());
 
         // Đợt 1: 2 xe máy ACTIVE -> 140,000
-        long campaign1 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T10/2025", 10, 2025, "2025-12-01");
+        long campaign1 = createCampaign(accountant, motoFeeTypeId, "Gửi xe máy T10/2025", 10, 2025, "2025-12-01");
         mvc.perform(post("/api/fee-campaigns/" + campaign1 + "/generate-payments")
                         .header("Authorization", accountant))
                 .andExpect(status().isOk());
@@ -205,7 +229,7 @@ class VehicleFlowTests {
                 .andExpect(jsonPath("$.registeredDate").value("2025-11-05"));
 
         // Kỳ tháng 11 được lập vào tháng 1. Hệ thống dùng trạng thái xe lúc sinh nợ.
-        long campaign2 = createCampaign(manager, motoFeeTypeId, "Gửi xe máy T11/2025", 11, 2025, "2026-01-01");
+        long campaign2 = createCampaign(accountant, motoFeeTypeId, "Gửi xe máy T11/2025", 11, 2025, "2026-01-01");
         mvc.perform(post("/api/fee-campaigns/" + campaign2 + "/generate-payments")
                         .header("Authorization", accountant))
                 .andExpect(status().isOk());
@@ -227,11 +251,11 @@ class VehicleFlowTests {
                 .query(Long.class).single();
         long chargedApartment = insertApartment("CAR-" + shortId(), "OCCUPIED");
         long otherApartment = insertApartment("OTHER-" + shortId(), "OCCUPIED");
-        registerVehicle(accountant, chargedApartment, "O_TO");
-        registerVehicle(accountant, chargedApartment, "O_TO");
-        registerVehicle(accountant, chargedApartment, "XE_MAY");
-        registerVehicle(accountant, otherApartment, "XE_MAY");
-        long campaign = createCampaign(manager, carFeeType, "Gửi xe nhóm A", 11, 2025, "2026-01-01");
+        registerVehicle(manager, chargedApartment, "O_TO");
+        registerVehicle(manager, chargedApartment, "O_TO");
+        registerVehicle(manager, chargedApartment, "XE_MAY");
+        registerVehicle(manager, otherApartment, "XE_MAY");
+        long campaign = createCampaign(accountant, carFeeType, "Gửi xe nhóm A", 11, 2025, "2026-01-01");
 
         String displayName = "Dịch vụ hầm nhóm A " + shortId();
         // Existing clients can rename a type without sending the new field.
@@ -262,7 +286,7 @@ class VehicleFlowTests {
     @Test
     void flagsUnknownLegacyParkingFeesUntilAnAdminClassifiesThem() throws Exception {
         String admin = token("admin");
-        String manager = token("manager1");
+        String accountant = token("ketoan1");
         String name = "Phí gửi xe chung " + shortId();
         var oldPayload = Map.of("name", name, "category", "GUI_XE", "unitPrice", 123000);
         mvc.perform(post("/api/fee-types").header("Authorization", admin)
@@ -277,10 +301,10 @@ class VehicleFlowTests {
                 """).params(typeId, name).update();
         long campaignId = jdbc.sql("SELECT id FROM fee_campaigns WHERE fee_type_id = ?")
                 .param(typeId).query(Long.class).single();
-        var response = mvc.perform(get("/api/fee-types/" + typeId).header("Authorization", manager))
+        var response = mvc.perform(get("/api/fee-types/" + typeId).header("Authorization", accountant))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(json.readTree(response).path("parkingVehicleType").isNull()).isTrue();
-        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", manager))
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", accountant))
                 .andExpect(status().isConflict());
         assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE campaign_id = ?")
                 .param(campaignId).query(Long.class).single()).isZero();
@@ -289,7 +313,7 @@ class VehicleFlowTests {
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                                 "name", name, "category", "GUI_XE", "parkingVehicleType", "O_TO", "unitPrice", 123000))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.parkingVehicleType").value("O_TO"));
-        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", manager))
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments").header("Authorization", accountant))
                 .andExpect(status().isOk());
     }
 
