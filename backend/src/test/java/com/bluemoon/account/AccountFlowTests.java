@@ -70,12 +70,12 @@ class AccountFlowTests {
                 .andExpect(jsonPath("$.email").value("manager@bluemoon.vn"))
                 .andExpect(jsonPath("$.password").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
-                .andExpect(jsonPath("$.role").doesNotExist())
+                .andExpect(jsonPath("$.role").value("MANAGER"))
                 .andExpect(jsonPath("$.isActive").doesNotExist())
                 .andExpect(jsonPath("$.phone").value("0901000002"))
                 .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.fullName").isString())
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.length()").value(6));
     }
 
     @Test
@@ -140,6 +140,7 @@ class AccountFlowTests {
                     .andExpect(jsonPath("$.username").value("manager1"))
                     .andExpect(jsonPath("$.fullName").value("Updated Manager"))
                     .andExpect(jsonPath("$.phone").value("0901000002"))
+                    .andExpect(jsonPath("$.role").value("MANAGER"))
                     .andExpect(jsonPath("$.password").doesNotHaveJsonPath())
                     .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath());
             assertThat(jdbc.sql("SELECT role FROM users WHERE username = 'manager1'")
