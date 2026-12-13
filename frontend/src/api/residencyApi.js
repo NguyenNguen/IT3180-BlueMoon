@@ -1,4 +1,5 @@
 import axiosClient, { USE_MOCK } from './axiosClient';
+import { fetchAllPages } from './fetchAllPages';
 import { mockApartments, mockDelay, mockError } from './mockData';
 
 /*
@@ -18,8 +19,6 @@ import { mockApartments, mockDelay, mockError } from './mockData';
  *   GET   /residents/{id}/residency-events             -> Page<ResidencyEventResponse>
  * Trang: { items, page, size, totalElements }, page bắt đầu từ 0, size 1–100.
  */
-
-const MAX_PAGE_SIZE = 100;
 
 // ---------- Mock: giữ dữ liệu trong bộ nhớ, mất khi tải lại trang ----------
 
@@ -104,14 +103,14 @@ export function getApartments(params = {}) {
     return toPage(store.apartments.filter((a) => !code || a.apartmentCode.toLowerCase() === code), params);
 }
 
-/** Lấy toàn bộ căn hộ (gộp các trang tối đa 100 phần tử) cho ô chọn căn. */
-export async function getAllApartments() {
-    const all = [];
-    for (let page = 0; ; page += 1) {
-        const result = await getApartments({ page, size: MAX_PAGE_SIZE });
-        all.push(...result.items);
-        if (all.length >= result.totalElements || result.items.length === 0) return all;
-    }
+/** Lấy toàn bộ căn hộ (gộp các trang tối đa 100 phần tử). */
+export function getAllApartments() {
+    return fetchAllPages(getApartments);
+}
+
+/** Lấy toàn bộ cư dân đang ghi nhận của một căn (gộp các trang). */
+export function getAllResidents(apartmentId) {
+    return fetchAllPages((params) => getResidents(apartmentId, params));
 }
 
 /**

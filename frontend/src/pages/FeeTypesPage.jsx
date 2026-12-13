@@ -9,6 +9,7 @@ import PageHeader from '../components/PageHeader';
 import { hasRole } from '../utils/auth';
 import { FEE_CATEGORY, VEHICLE_TYPE, toOptions } from '../utils/enums';
 import { formatCurrency } from '../utils/format';
+import { byBoolean, byEnumLabel, byNumber, byText, matchesSearch } from '../utils/table';
 
 /** Gửi lại toàn bộ thông tin loại phí khi chỉ đổi trạng thái (PUT cần đủ trường bắt buộc). */
 const toUpdateRequest = (feeType, changes) => ({
@@ -50,13 +51,10 @@ export default function FeeTypesPage() {
         loadFeeTypes();
     }, [loadFeeTypes]);
 
-    const filtered = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        if (!q) return feeTypes;
-        return feeTypes.filter(
-            (f) => f.name.toLowerCase().includes(q) || (f.description || '').toLowerCase().includes(q)
-        );
-    }, [feeTypes, search]);
+    const filtered = useMemo(
+        () => feeTypes.filter((f) => matchesSearch(search, f.name, f.description, FEE_CATEGORY[f.category]?.label)),
+        [feeTypes, search]
+    );
 
     const closeModal = () => setModal({ open: false, feeType: null });
 
@@ -87,6 +85,7 @@ export default function FeeTypesPage() {
         {
             title: 'Tên khoản thu',
             dataIndex: 'name',
+            sorter: byText('name'),
             render: (name, record) => (
                 <div>
                     <Typography.Text strong type={record.isActive ? undefined : 'secondary'}>
@@ -106,6 +105,7 @@ export default function FeeTypesPage() {
             title: 'Nhóm phí',
             dataIndex: 'category',
             width: 190,
+            sorter: byEnumLabel('category', FEE_CATEGORY),
             render: (value, record) => (
                 <Space size={4} wrap>
                     <EnumTag map={FEE_CATEGORY} value={value} />
@@ -125,6 +125,8 @@ export default function FeeTypesPage() {
             dataIndex: 'unitPrice',
             width: 200,
             align: 'right',
+            // Khoản tự nguyện không có đơn giá: xếp cuối khi tăng dần.
+            sorter: byNumber((f) => (f.category === 'TU_NGUYEN' ? null : f.unitPrice)),
             render: (value, record) =>
                 record.category === 'TU_NGUYEN' ? (
                     <Typography.Text type="secondary">Tuỳ tâm</Typography.Text>
@@ -144,7 +146,8 @@ export default function FeeTypesPage() {
         {
             title: 'Trạng thái',
             dataIndex: 'isActive',
-            width: 140,
+            width: 150,
+            sorter: byBoolean('isActive'),
             render: (active) => <Tag color={active ? 'green' : 'default'}>{active ? 'Đang áp dụng' : 'Ngừng áp dụng'}</Tag>,
         },
         ...(canEdit
@@ -202,7 +205,7 @@ export default function FeeTypesPage() {
                 <Flex justify="space-between" wrap gap={12} style={{ marginBottom: 16 }}>
                     <Space wrap>
                         <Input
-                            placeholder="Tìm theo tên hoặc mô tả..."
+                            placeholder="Tìm theo tên, mô tả, nhóm phí..."
                             prefix={<SearchOutlined />}
                             allowClear
                             value={search}

@@ -12,6 +12,7 @@ import PageHeader from '../components/PageHeader';
 import PaymentFormModal from '../components/PaymentFormModal';
 import { FEE_CATEGORY, PAYMENT_STATUS, toOptions } from '../utils/enums';
 import { formatCurrency, formatDateTime } from '../utils/format';
+import { byDate, byEnumLabel, byNumber, byText, matchesSearch } from '../utils/table';
 
 const sumBy = (list, key) => list.reduce((sum, item) => sum + Number(item[key] || 0), 0);
 const remainingOf = (p) => Math.max(Number(p.amountDue) - Number(p.amountPaid), 0);
@@ -24,6 +25,7 @@ const lastPaymentColumn = {
     title: 'Lần thu gần nhất',
     key: 'last',
     width: 200,
+    sorter: byDate('paymentDate'),
     render: (_, p) =>
         p.paymentDate ? (
             <div>
@@ -37,10 +39,19 @@ const lastPaymentColumn = {
         ),
 };
 
+const statusColumn = {
+    title: 'Trạng thái',
+    dataIndex: 'status',
+    width: 130,
+    sorter: byEnumLabel('status', PAYMENT_STATUS),
+    render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} />,
+};
+
 const noteColumn = {
     title: 'Ghi chú',
     dataIndex: 'note',
     width: 160,
+    sorter: byText('note'),
     ellipsis: { showTitle: false },
     render: (note) => (note ? <Tooltip title={note}>{note}</Tooltip> : null),
 };
@@ -128,12 +139,13 @@ export default function PaymentsPage() {
         loadApartmentPayments();
     }, [loadApartmentPayments]);
 
-    const filteredCampaignPayments = useMemo(() => {
-        const q = codeSearch.trim().toLowerCase();
-        return campaignPayments
-            .filter((p) => !q || p.apartmentCode.toLowerCase().includes(q))
-            .sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode));
-    }, [campaignPayments, codeSearch]);
+    const filteredCampaignPayments = useMemo(
+        () =>
+            campaignPayments
+                .filter((p) => matchesSearch(codeSearch, p.apartmentCode, p.payerName, p.note))
+                .sort(byText('apartmentCode')),
+        [campaignPayments, codeSearch]
+    );
 
     const handleSubmit = async (values) => {
         const saved = await recordPayment(values);
@@ -163,8 +175,26 @@ export default function PaymentsPage() {
     };
 
     const moneyColumns = (voluntary) => [
-        ...(voluntary ? [] : [{ title: 'Phải nộp', dataIndex: 'amountDue', width: 130, align: 'right', render: formatCurrency }]),
-        { title: voluntary ? 'Đã đóng góp' : 'Đã nộp', dataIndex: 'amountPaid', width: 130, align: 'right', render: formatCurrency },
+        ...(voluntary
+            ? []
+            : [
+                  {
+                      title: 'Phải nộp',
+                      dataIndex: 'amountDue',
+                      width: 130,
+                      align: 'right',
+                      sorter: byNumber('amountDue'),
+                      render: formatCurrency,
+                  },
+              ]),
+        {
+            title: voluntary ? 'Đã đóng góp' : 'Đã nộp',
+            dataIndex: 'amountPaid',
+            width: 140,
+            align: 'right',
+            sorter: byNumber('amountPaid'),
+            render: formatCurrency,
+        },
         ...(voluntary
             ? []
             : [
@@ -173,6 +203,7 @@ export default function PaymentsPage() {
                       key: 'remaining',
                       width: 130,
                       align: 'right',
+                      sorter: byNumber(remainingOf),
                       render: (_, p) => {
                           const rem = remainingOf(p);
                           return <Typography.Text type={rem > 0 ? 'danger' : 'success'}>{formatCurrency(rem)}</Typography.Text>;
@@ -212,12 +243,12 @@ export default function PaymentsPage() {
                     />
                 )}
                 <Input
-                    placeholder="Tìm mã căn..."
+                    placeholder="Tìm mã căn, người nộp, ghi chú..."
                     prefix={<SearchOutlined />}
                     allowClear
                     value={codeSearch}
                     onChange={(e) => setCodeSearch(e.target.value)}
-                    style={{ width: 180 }}
+                    style={{ width: 260 }}
                 />
                 <Button icon={<ReloadOutlined />} onClick={loadCampaignPayments} />
                 {isVoluntary && (
@@ -284,9 +315,15 @@ export default function PaymentsPage() {
                     ),
                 }}
                 columns={[
-                    { title: 'Căn hộ', dataIndex: 'apartmentCode', width: 100, render: (v) => <Typography.Text strong>{v}</Typography.Text> },
+                    {
+                        title: 'Căn hộ',
+                        dataIndex: 'apartmentCode',
+                        width: 110,
+                        sorter: byText('apartmentCode'),
+                        render: (v) => <Typography.Text strong>{v}</Typography.Text>,
+                    },
                     ...moneyColumns(isVoluntary),
-                    { title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
+                    statusColumn,
                     lastPaymentColumn,
                     noteColumn,
                     { title: 'Thao tác', key: 'action', width: 140, fixed: 'right', render: (_, p) => payButton(p, campaign) },
@@ -329,6 +366,7 @@ export default function PaymentsPage() {
                         {
                             title: 'Đợt thu',
                             dataIndex: 'campaignTitle',
+                            sorter: byText('campaignTitle'),
                             render: (title, p) => {
                                 const c = campaignById.get(p.campaignId);
                                 return (
@@ -346,7 +384,7 @@ export default function PaymentsPage() {
                             },
                         },
                         ...moneyColumns(false),
-                        { title: 'Trạng thái', dataIndex: 'status', width: 130, render: (v) => <EnumTag map={PAYMENT_STATUS} value={v} /> },
+                        statusColumn,
                         lastPaymentColumn,
                         {
                             title: 'Thao tác',

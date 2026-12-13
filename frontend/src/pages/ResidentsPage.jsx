@@ -1,5 +1,5 @@
-import { EditOutlined, EyeOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons';
-import { App, Button, Card, Descriptions, Drawer, Empty, Space, Spin, Table, Tabs, Typography } from 'antd';
+import { EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined, SwapOutlined } from '@ant-design/icons';
+import { App, Button, Card, Descriptions, Drawer, Empty, Input, Space, Spin, Table, Tabs, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getErrorMessage } from '../api/axiosClient';
@@ -8,8 +8,8 @@ import {
     getAllApartments,
     getApartmentEvents,
     getResidentDetails,
+    getAllResidents,
     getResidentEvents,
-    getResidents,
     recordResidencyEvent,
     updateResidentDetails,
 } from '../api/residencyApi';
@@ -22,6 +22,7 @@ import ResidentFormModal from '../components/ResidentFormModal';
 import { hasRole } from '../utils/auth';
 import { GENDER, RESIDENCY_STATUS } from '../utils/enums';
 import { formatDate } from '../utils/format';
+import { byDate, byText, matchesSearch } from '../utils/table';
 
 const PAGE_SIZE = 10;
 const isClosed = (details) => details?.residencyStatus === 'DA_KHAI_TU';
@@ -102,8 +103,8 @@ export default function ResidentsPage() {
     const apartmentId = Number(searchParams.get('apartmentId')) || undefined;
 
     const [apartments, setApartments] = useState([]);
-    const [residents, setResidents] = useState({ items: [], totalElements: 0 });
-    const [page, setPage] = useState(0);
+    const [residents, setResidents] = useState([]);
+    const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
 
@@ -114,7 +115,11 @@ export default function ResidentsPage() {
     const [intakeKey, setIntakeKey] = useState(null);
 
     const apartmentCodes = useMemo(() => new Map(apartments.map((a) => [a.id, a.apartmentCode])), [apartments]);
-    const residentNames = useMemo(() => new Map(residents.items.map((r) => [r.id, r.fullName])), [residents]);
+    const residentNames = useMemo(() => new Map(residents.map((r) => [r.id, r.fullName])), [residents]);
+    const filteredResidents = useMemo(
+        () => residents.filter((r) => matchesSearch(search, r.fullName)).sort(byText('fullName')),
+        [residents, search]
+    );
     const selectedApartment = apartments.find((a) => a.id === apartmentId);
 
     useEffect(() => {
@@ -130,20 +135,20 @@ export default function ResidentsPage() {
         if (!apartmentId) return;
         setLoading(true);
         try {
-            setResidents(await getResidents(apartmentId, { page, size: PAGE_SIZE }));
+            setResidents(await getAllResidents(apartmentId));
         } catch (error) {
             message.error(getErrorMessage(error, 'Không tải được danh sách cư dân'));
         } finally {
             setLoading(false);
         }
-    }, [apartmentId, page, message]);
+    }, [apartmentId, message]);
 
     useEffect(() => {
         loadResidents();
     }, [loadResidents, reloadKey]);
 
     const selectApartment = (id) => {
-        setPage(0);
+        setSearch('');
         setSearchParams({ apartmentId: id });
     };
 
@@ -206,6 +211,7 @@ export default function ResidentsPage() {
         {
             title: 'Họ và tên',
             dataIndex: 'fullName',
+            sorter: byText('fullName'),
             render: (text, r) =>
                 canEdit ? (
                     <Typography.Link strong onClick={() => openDetails(r.id)}>
@@ -215,7 +221,13 @@ export default function ResidentsPage() {
                     text
                 ),
         },
-        canEdit && { title: 'Ngày sinh', dataIndex: 'dateOfBirth', width: 140, render: (v) => formatDate(v) || '—' },
+        canEdit && {
+            title: 'Ngày sinh',
+            dataIndex: 'dateOfBirth',
+            width: 140,
+            sorter: byDate('dateOfBirth'),
+            render: (v) => formatDate(v) || '—',
+        },
         canEdit && {
             title: 'Thao tác',
             key: 'actions',
@@ -260,22 +272,28 @@ export default function ResidentsPage() {
                         items={[
                             {
                                 key: 'residents',
-                                label: `Cư dân đang ghi nhận (${residents.totalElements})`,
+                                label: `Cư dân đang ghi nhận (${residents.length})`,
                                 children: (
-                                    <Table
-                                        rowKey="id"
-                                        loading={loading}
-                                        dataSource={residents.items}
-                                        columns={columns}
-                                        locale={{ emptyText: 'Căn này chưa có cư dân nào' }}
-                                        pagination={{
-                                            current: page + 1,
-                                            pageSize: PAGE_SIZE,
-                                            total: residents.totalElements,
-                                            onChange: (p) => setPage(p - 1),
-                                            hideOnSinglePage: true,
-                                        }}
-                                    />
+                                    <>
+                                        <Input
+                                            placeholder="Tìm theo tên cư dân..."
+                                            prefix={<SearchOutlined />}
+                                            allowClear
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                            style={{ width: 260, marginBottom: 16 }}
+                                        />
+                                        <Table
+                                            rowKey="id"
+                                            loading={loading}
+                                            dataSource={filteredResidents}
+                                            columns={columns}
+                                            locale={{
+                                                emptyText: search ? 'Không có cư dân phù hợp' : 'Căn này chưa có cư dân nào',
+                                            }}
+                                            pagination={{ pageSize: PAGE_SIZE, hideOnSinglePage: true }}
+                                        />
+                                    </>
                                 ),
                             },
                             {

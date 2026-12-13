@@ -1,5 +1,5 @@
-import { CheckOutlined, DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, TableOutlined } from '@ant-design/icons';
-import { App, Button, Card, Col, DatePicker, Popconfirm, Row, Select, Space, Statistic, Table, Typography } from 'antd';
+import { CheckOutlined, DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, TableOutlined } from '@ant-design/icons';
+import { App, Button, Card, Col, DatePicker, Input, Popconfirm, Row, Select, Space, Statistic, Table, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../api/axiosClient';
@@ -21,9 +21,11 @@ import { hasRole } from '../utils/auth';
 import { MONTH_FORMAT } from '../utils/date';
 import { UTILITY_STATUS, UTILITY_TYPE, toOptions } from '../utils/enums';
 import { formatCurrency, formatDateTime } from '../utils/format';
+import { byDate, byEnumLabel, byNumber, byText, matchesSearch } from '../utils/table';
 
 const sumBy = (list) => list.reduce((sum, b) => sum + Number(b.amount || 0), 0);
 const TYPE_ORDER = Object.keys(UTILITY_TYPE);
+const byPeriod = (a, b) => a.billingYear - b.billingYear || a.billingMonth - b.billingMonth;
 
 /**
  * Thu hộ điện, nước, internet (Luồng 5). Xem / thêm / sửa / ghi nhận đã nộp / xoá: chỉ ACCOUNTANT.
@@ -38,6 +40,7 @@ export default function UtilityBillsPage() {
     const [loading, setLoading] = useState(false);
     const [period, setPeriod] = useState(dayjs().startOf('month'));
     const [filters, setFilters] = useState({});
+    const [search, setSearch] = useState('');
     const [modal, setModal] = useState(null); // { bill } | 'batch' | null
 
     const load = useCallback(async () => {
@@ -71,16 +74,18 @@ export default function UtilityBillsPage() {
 
     const setFilter = (key) => (value) => setFilters((prev) => ({ ...prev, [key]: value || undefined }));
 
+    // Mặc định: kỳ mới nhất trước, rồi theo mã căn và loại dịch vụ; bấm tiêu đề cột để sắp xếp khác.
     const sorted = useMemo(
         () =>
-            [...bills].sort(
-                (a, b) =>
-                    b.billingYear - a.billingYear ||
-                    b.billingMonth - a.billingMonth ||
-                    a.apartmentCode.localeCompare(b.apartmentCode) ||
-                    TYPE_ORDER.indexOf(a.utilityType) - TYPE_ORDER.indexOf(b.utilityType)
-            ),
-        [bills]
+            bills
+                .filter((b) => matchesSearch(search, b.apartmentCode, b.ownerName))
+                .sort(
+                    (a, b) =>
+                        byPeriod(b, a) ||
+                        byText('apartmentCode')(a, b) ||
+                        TYPE_ORDER.indexOf(a.utilityType) - TYPE_ORDER.indexOf(b.utilityType)
+                ),
+        [bills, search]
     );
 
     const paid = bills.filter((b) => b.status === 'DA_NOP');
@@ -116,6 +121,7 @@ export default function UtilityBillsPage() {
             title: 'Căn hộ',
             dataIndex: 'apartmentCode',
             width: 170,
+            sorter: byText('apartmentCode'),
             render: (code, b) => (
                 <div>
                     <Typography.Text strong>{code}</Typography.Text>
@@ -129,16 +135,35 @@ export default function UtilityBillsPage() {
                 </div>
             ),
         },
-        { title: 'Dịch vụ', dataIndex: 'utilityType', width: 110, render: (v) => <EnumTag map={UTILITY_TYPE} value={v} /> },
+        {
+            title: 'Dịch vụ',
+            dataIndex: 'utilityType',
+            width: 120,
+            sorter: byEnumLabel('utilityType', UTILITY_TYPE),
+            render: (v) => <EnumTag map={UTILITY_TYPE} value={v} />,
+        },
         {
             title: 'Kỳ',
             key: 'period',
-            width: 90,
+            width: 100,
+            sorter: byPeriod,
             render: (_, b) => `${String(b.billingMonth).padStart(2, '0')}/${b.billingYear}`,
         },
-        { title: 'Số tiền', dataIndex: 'amount', width: 140, align: 'right', render: formatCurrency },
-        { title: 'Trạng thái', dataIndex: 'status', width: 110, render: (v) => <EnumTag map={UTILITY_STATUS} value={v} /> },
-        { title: 'Ngày nộp', dataIndex: 'paymentDate', width: 150, render: (v) => formatDateTime(v) || '—' },
+        { title: 'Số tiền', dataIndex: 'amount', width: 140, align: 'right', sorter: byNumber('amount'), render: formatCurrency },
+        {
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            width: 120,
+            sorter: byEnumLabel('status', UTILITY_STATUS),
+            render: (v) => <EnumTag map={UTILITY_STATUS} value={v} />,
+        },
+        {
+            title: 'Ngày nộp',
+            dataIndex: 'paymentDate',
+            width: 160,
+            sorter: byDate('paymentDate'),
+            render: (v) => formatDateTime(v) || '—',
+        },
         {
             title: 'Thao tác',
             key: 'actions',
@@ -217,6 +242,14 @@ export default function UtilityBillsPage() {
 
             <Card>
                 <Space wrap style={{ marginBottom: 16 }}>
+                    <Input
+                        placeholder="Tìm mã căn, chủ hộ..."
+                        prefix={<SearchOutlined />}
+                        allowClear
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        style={{ width: 220 }}
+                    />
                     <DatePicker
                         picker="month"
                         format={MONTH_FORMAT}
