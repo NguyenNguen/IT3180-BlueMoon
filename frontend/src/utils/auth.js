@@ -33,8 +33,8 @@ export function isAuthenticated() {
 /**
  * Kiểm tra user hiện tại có thuộc một trong các role không. roles rỗng = mọi role đều được.
  *
- * Lưu ý: hiện GET /api/auth/me của backend CHƯA trả về role. Khi chưa biết role thì tạm cho qua
- * (frontend chỉ ẩn/hiện menu; backend vẫn chặn bằng @PreAuthorize và trả 403).
+ * Role lấy từ GET /api/auth/me lúc đăng nhập. Phiên đăng nhập cũ chưa có role thì tạm cho qua
+ * (frontend chỉ ẩn/hiện menu; backend vẫn chặn và trả 403).
  */
 export function hasRole(roles) {
     if (!roles || roles.length === 0) return true;

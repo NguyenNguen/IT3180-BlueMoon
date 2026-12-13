@@ -6,8 +6,8 @@ Chỉ hai thao tác `POST /api/auth/login` và `POST /api/auth/register` cho ph�
 | --- | --- | --- |
 | `POST /api/auth/register` | Công khai. `username`, `password`, `fullName` | `202` với `{ "username": "..." }`. Tài khoản chờ duyệt có `role=NULL`, `is_active=false`. Backend quyết định vai trò và trạng thái. `400` dữ liệu sai, `409` tên đăng nhập trùng. |
 | `POST /api/auth/login` | Công khai. `username`, `password` | `200` với `{ "token": "..." }`. Sai thông tin, chờ duyệt và đã khóa cùng trả `401`. `400` khi dữ liệu đầu vào sai. |
-| `GET /api/auth/me` | JWT chính chủ | `200` với đúng `id`, `username`, `fullName`, `email`, `phone`. |
-| `PATCH /api/auth/me` | JWT chính chủ. `fullName`, `email`, `phone` tùy chọn | `200` với cùng DTO. Trường vắng hoặc `null` giữ giá trị cũ. `400` dữ liệu sai, `409` email trùng. |
+| `GET /api/auth/me` | JWT chính chủ | `200` với đúng `id`, `username`, `fullName`, `email`, `phone`, `role` (`ADMIN` / `MANAGER` / `ACCOUNTANT`, chỉ để hiển thị; quyền vẫn do backend kiểm tra). |
+| `PATCH /api/auth/me` | JWT chính chủ. `fullName`, `email`, `phone` tùy chọn (không đổi được `role`) | `200` với cùng DTO. Trường vắng hoặc `null` giữ giá trị cũ. `400` dữ liệu sai, `409` email trùng. |
 | `POST /api/auth/me/change-password` | JWT chính chủ. `currentPassword`, `newPassword` | `204` khi lưu hash BCrypt thành công. `400` nếu dữ liệu hoặc mật khẩu mới sai giới hạn, `401` nếu mật khẩu hiện tại sai. |
 | `GET /api/admin/users/pending` | `ADMIN`. `page`, `size` tùy chọn | `200` với `items`, `page`, `size`, `totalElements`. Mỗi tài khoản có `id`, `username`, `fullName`. Trang bắt đầu từ 0, mặc định 20 và tối đa 100 phần tử. Hàng chờ chỉ gồm hồ sơ chưa có vai trò và chưa kích hoạt. |
 | `POST /api/admin/users/{id}/approval` | `ADMIN`. `{ "role": "MANAGER" }` hoặc `ACCOUNTANT` / `ADMIN` | `204` sau khi gán vai trò và kích hoạt trong cùng giao dịch. `400` dữ liệu sai, `404` thiếu hồ sơ, `409` sai trạng thái. |
