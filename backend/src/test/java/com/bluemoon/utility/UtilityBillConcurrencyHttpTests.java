@@ -105,10 +105,9 @@ class UtilityBillConcurrencyHttpTests {
     @Test
     void editAndDeleteRecheckStatusAfterAConcurrentPaymentCommits() throws Exception {
         long billId = createBill();
-        String manager = login("MANAGER");
         String path = "/api/utility-bills/" + billId;
         var edit = request("PUT", path, accountant, billBody(apartments.getLast(), 900000));
-        var delete = request("DELETE", path, manager, null);
+        var delete = request("DELETE", path, accountant, null);
         var paidAt = LocalDateTime.of(2026, 11, 20, 9, 0);
         CompletableFuture<HttpResponse<String>> edited;
         CompletableFuture<HttpResponse<String>> deleted;

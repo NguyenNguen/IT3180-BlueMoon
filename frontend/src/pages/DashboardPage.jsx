@@ -25,7 +25,7 @@ import ApartmentFinancialSummary from '../components/ApartmentFinancialSummary';
 import ApartmentSelect from '../components/ApartmentSelect';
 import PageHeader from '../components/PageHeader';
 import { CHART_COLORS } from '../theme/theme';
-import { getCurrentUser } from '../utils/auth';
+import { getCurrentUser, hasRole } from '../utils/auth';
 import { MONTH_FORMAT } from '../utils/date';
 import { UTILITY_TYPE } from '../utils/enums';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/format';
@@ -336,6 +336,8 @@ function ApartmentLookupModal({ open, apartments, onClose }) {
 export default function DashboardPage() {
     const user = getCurrentUser();
     const navigate = useNavigate();
+    // Lối tắt sang đợt thu / thu phí / tiện ích chỉ dành cho ACCOUNTANT (vai trò khác bị chặn 403).
+    const isAccountant = hasRole(['ACCOUNTANT']);
     const [period, setPeriod] = useState(dayjs().startOf('month'));
     const [contributionId, setContributionId] = useState(null);
     const [lookupOpen, setLookupOpen] = useState(false);
@@ -436,12 +438,16 @@ export default function DashboardPage() {
                         <Button icon={<SearchOutlined />} onClick={openLookup}>
                             Tra cứu căn hộ
                         </Button>
-                        <Button icon={<WalletOutlined />} onClick={() => navigate('/payments')}>
-                            Ghi nhận thu phí
-                        </Button>
-                        <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/fee-campaigns')}>
-                            Tạo đợt thu
-                        </Button>
+                        {isAccountant && (
+                            <Button icon={<WalletOutlined />} onClick={() => navigate('/payments')}>
+                                Ghi nhận thu phí
+                            </Button>
+                        )}
+                        {isAccountant && (
+                            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/fee-campaigns')}>
+                                Tạo đợt thu
+                            </Button>
+                        )}
                     </Space>
                 }
             />
@@ -522,9 +528,11 @@ export default function DashboardPage() {
                     <Card
                         title={`Điện, nước, internet kỳ ${periodLabel}`}
                         extra={
-                            <Button type="link" size="small" onClick={() => navigate('/utility-bills')}>
-                                Chi tiết
-                            </Button>
+                            isAccountant && (
+                                <Button type="link" size="small" onClick={() => navigate('/utility-bills')}>
+                                    Chi tiết
+                                </Button>
+                            )
                         }
                     >
                         <Spin spinning={utilities.loading}>

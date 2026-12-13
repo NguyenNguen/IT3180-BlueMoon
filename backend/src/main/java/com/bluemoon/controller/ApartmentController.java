@@ -5,6 +5,7 @@ import com.bluemoon.dto.apartment.ApartmentResponse;
 import com.bluemoon.dto.apartment.ApartmentUpdateRequest;
 import com.bluemoon.dto.common.PageResponse;
 import com.bluemoon.dto.residency.ResidencyEventResponse;
+import com.bluemoon.dto.residency.ResidencyEventSummaryResponse;
 import com.bluemoon.service.ApartmentService;
 import com.bluemoon.service.ResidencyEventService;
 import jakarta.validation.constraints.Max;
@@ -36,7 +37,7 @@ public class ApartmentController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             Authentication authentication) {
         var requested = PageRequest.of(page, size);
-        return authentication.getAuthorities().stream().anyMatch(role -> role.getAuthority().equals("ROLE_MANAGER"))
+        return Roles.isManager(authentication)
                 ? apartments.listApartments(apartmentCode, requested)
                 : apartments.listSummaries(apartmentCode, requested);
     }
@@ -48,8 +49,8 @@ public class ApartmentController {
     }
 
     @GetMapping("/{id}")
-    public ApartmentResponse getApartment(@PathVariable @Positive Long id) {
-        return apartments.getApartment(id);
+    public Object getApartment(@PathVariable @Positive Long id, Authentication authentication) {
+        return Roles.isManager(authentication) ? apartments.getApartment(id) : apartments.getSummary(id);
     }
 
     @PatchMapping("/{id}")
@@ -59,10 +60,12 @@ public class ApartmentController {
     }
 
     @GetMapping("/{id}/residency-events")
-    public PageResponse<ResidencyEventResponse> listEvents(
+    public PageResponse<?> listEvents(
             @PathVariable @Positive Long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return events.listApartmentEvents(id, PageRequest.of(page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            Authentication authentication) {
+        PageResponse<ResidencyEventResponse> result = events.listApartmentEvents(id, PageRequest.of(page, size));
+        return Roles.isManager(authentication) ? result : Roles.mapPage(result, ResidencyEventSummaryResponse::from);
     }
 }

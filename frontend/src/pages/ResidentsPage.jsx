@@ -19,6 +19,7 @@ import PageHeader from '../components/PageHeader';
 import ResidencyEventFormModal from '../components/ResidencyEventFormModal';
 import ResidencyEventTable from '../components/ResidencyEventTable';
 import ResidentFormModal from '../components/ResidentFormModal';
+import { hasRole } from '../utils/auth';
 import { GENDER, RESIDENCY_STATUS } from '../utils/enums';
 import { formatDate } from '../utils/format';
 
@@ -89,12 +90,14 @@ function ResidentDetailDrawer({ open, details, loading, reloadKey, apartmentCode
 }
 
 /**
- * Quản lý nhân khẩu (Luồng 2), chỉ MANAGER. Backend lấy danh sách cư dân theo từng căn,
+ * Quản lý nhân khẩu (Luồng 2). MANAGER toàn quyền; ACCOUNTANT chỉ xem bản rút gọn (họ tên cư dân,
+ * biến động tóm tắt), không mở được hồ sơ chi tiết. Backend lấy danh sách cư dân theo từng căn,
  * nên trang chọn căn trước (có thể mở sẵn bằng /residents?apartmentId=...).
  * Backend không có API xoá hồ sơ: người rời đi được ghi biến động "Chuyển đi" / "Khai tử".
  */
 export default function ResidentsPage() {
     const { message } = App.useApp();
+    const canEdit = hasRole(['MANAGER']);
     const [searchParams, setSearchParams] = useSearchParams();
     const apartmentId = Number(searchParams.get('apartmentId')) || undefined;
 
@@ -203,14 +206,17 @@ export default function ResidentsPage() {
         {
             title: 'Họ và tên',
             dataIndex: 'fullName',
-            render: (text, r) => (
-                <Typography.Link strong onClick={() => openDetails(r.id)}>
-                    {text}
-                </Typography.Link>
-            ),
+            render: (text, r) =>
+                canEdit ? (
+                    <Typography.Link strong onClick={() => openDetails(r.id)}>
+                        {text}
+                    </Typography.Link>
+                ) : (
+                    text
+                ),
         },
-        { title: 'Ngày sinh', dataIndex: 'dateOfBirth', width: 140, render: (v) => formatDate(v) || '—' },
-        {
+        canEdit && { title: 'Ngày sinh', dataIndex: 'dateOfBirth', width: 140, render: (v) => formatDate(v) || '—' },
+        canEdit && {
             title: 'Thao tác',
             key: 'actions',
             width: 140,
@@ -222,16 +228,18 @@ export default function ResidentsPage() {
                 </Space>
             ),
         },
-    ];
+    ].filter(Boolean);
 
     return (
         <>
             <PageHeader
-                title="Quản lý nhân khẩu"
+                title={canEdit ? 'Quản lý nhân khẩu' : 'Nhân khẩu'}
                 extra={
-                    <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!apartments.length}>
-                        Tiếp nhận cư dân
-                    </Button>
+                    canEdit && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!apartments.length}>
+                            Tiếp nhận cư dân
+                        </Button>
+                    )
                 }
             />
 
@@ -241,7 +249,8 @@ export default function ResidentsPage() {
                     <ApartmentSelect apartments={apartments} value={apartmentId} onChange={selectApartment} style={{ width: 280 }} />
                     {selectedApartment && (
                         <Typography.Text type="secondary">
-                            Tầng {selectedApartment.floor} · {selectedApartment.areaM2} m²
+                            {canEdit && `Tầng ${selectedApartment.floor} · `}
+                            {selectedApartment.areaM2} m²
                         </Typography.Text>
                     )}
                 </Space>
@@ -274,15 +283,18 @@ export default function ResidentsPage() {
                                 label: 'Lịch sử biến động của căn',
                                 children: (
                                     <>
-                                        <Typography.Paragraph type="secondary">
-                                            Bấm vào tên để mở hồ sơ, kể cả người đã chuyển đi (để tiếp nhận lại).
-                                        </Typography.Paragraph>
+                                        {canEdit && (
+                                            <Typography.Paragraph type="secondary">
+                                                Bấm vào tên để mở hồ sơ, kể cả người đã chuyển đi (để tiếp nhận lại).
+                                            </Typography.Paragraph>
+                                        )}
                                         <ResidencyEventTable
                                             fetchPage={fetchApartmentEvents}
                                             reloadKey={reloadKey}
                                             apartmentCodes={apartmentCodes}
                                             residentNames={residentNames}
-                                            onResidentClick={(id) => openDetails(id)}
+                                            onResidentClick={canEdit ? (id) => openDetails(id) : undefined}
+                                            brief={!canEdit}
                                         />
                                     </>
                                 ),

@@ -22,7 +22,7 @@ const toUpdateRequest = (feeType, changes) => ({
 });
 
 /**
- * Danh mục khoản thu (Luồng 3A). Xem: ADMIN, MANAGER, ACCOUNTANT. Thêm / sửa / ngừng áp dụng: chỉ ADMIN.
+ * Danh mục khoản thu (Luồng 3A). Xem: ADMIN, ACCOUNTANT (để chọn khi tạo đợt thu). Thêm / sửa / ngừng áp dụng: chỉ ADMIN.
  */
 export default function FeeTypesPage() {
     const { message } = App.useApp();

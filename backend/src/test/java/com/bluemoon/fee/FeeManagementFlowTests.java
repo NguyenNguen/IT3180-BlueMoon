@@ -152,7 +152,7 @@ class FeeManagementFlowTests {
                 .andExpect(status().isBadRequest());
 
         // Không cho phép tạo đợt thu mới từ loại phí đã ngừng sử dụng -> 400
-        mvc.perform(post("/api/fee-campaigns").header("Authorization", admin)
+        mvc.perform(post("/api/fee-campaigns").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "feeTypeId", feeTypeId,
@@ -171,12 +171,12 @@ class FeeManagementFlowTests {
         String accountant = token("ketoan1");
         long mandatory = createFeeType(admin, "Phí bộ lọc " + shortId(), "BAT_BUOC", 100);
         long voluntary = createFeeType(admin, "Quỹ bộ lọc " + shortId(), "TU_NGUYEN", 0);
-        long feb34 = createCampaign(admin, mandatory, 2034, 2);
-        long feb35 = createCampaign(admin, mandatory, 2035, 2);
-        long apr34 = createCampaign(admin, mandatory, 2034, 4);
-        long voluntaryFeb34 = createCampaign(admin, voluntary, 2034, 2);
-        createCampaign(admin, voluntary, 2035, 4);
-        long annual34 = createCampaign(admin, voluntary, 2034, null);
+        long feb34 = createCampaign(accountant, mandatory, 2034, 2);
+        long feb35 = createCampaign(accountant, mandatory, 2035, 2);
+        long apr34 = createCampaign(accountant, mandatory, 2034, 4);
+        long voluntaryFeb34 = createCampaign(accountant, voluntary, 2034, 2);
+        createCampaign(accountant, voluntary, 2035, 4);
+        long annual34 = createCampaign(accountant, voluntary, 2034, null);
 
         assertCampaigns(accountant, Map.of("year", "2034"), feb34, apr34, voluntaryFeb34, annual34);
         assertCampaigns(accountant, Map.of("month", "2"), feb34, feb35, voluntaryFeb34);
@@ -202,6 +202,7 @@ class FeeManagementFlowTests {
     void createsCampaignFreezesUnitPriceAndGeneratesMandatoryPaymentsIdempotently() throws Exception {
         String admin = token("admin");
         String manager = token("manager1");
+        String accountant = token("ketoan1");
 
         long feeTypeId = createFeeType(admin, "Phí dịch vụ test " + shortId(), "BAT_BUOC", 7000);
         long occupiedAptId = insertApartment("T9O-" + shortId(), new BigDecimal("85.50"), "OCCUPIED");
@@ -210,8 +211,19 @@ class FeeManagementFlowTests {
         long totalOccupied = jdbc.sql("SELECT COUNT(*) FROM apartments WHERE status = 'OCCUPIED'")
                 .query(Long.class).single();
 
+        // Chỉ ACCOUNTANT quản lý đợt thu: ADMIN / MANAGER -> 403
+        for (String other : new String[]{admin, manager}) {
+            mvc.perform(get("/api/fee-campaigns").header("Authorization", other)).andExpect(status().isForbidden());
+            mvc.perform(post("/api/fee-campaigns").header("Authorization", other)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(json.writeValueAsString(Map.of(
+                                    "feeTypeId", feeTypeId, "title", "Không được tạo",
+                                    "billingMonth", 1, "billingYear", 2027, "startDate", "2027-01-01"))))
+                    .andExpect(status().isForbidden());
+        }
+
         // Tạo đợt thu -> tự động chốt unit_price = 7000 từ fee_types
-        String campaignJson = mvc.perform(post("/api/fee-campaigns").header("Authorization", manager)
+        String campaignJson = mvc.perform(post("/api/fee-campaigns").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "feeTypeId", feeTypeId,
@@ -248,7 +260,7 @@ class FeeManagementFlowTests {
                                 "name", "Quỹ đổi nhóm " + shortId(), "category", "TU_NGUYEN", "unitPrice", 0))))
                 .andExpect(status().isConflict());
         long otherType = createFeeType(admin, "Phí thay thế " + shortId(), "BAT_BUOC", 500);
-        mvc.perform(put("/api/fee-campaigns/" + campaignId).header("Authorization", manager)
+        mvc.perform(put("/api/fee-campaigns/" + campaignId).header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                                 "feeTypeId", otherType, "title", "Đổi loại phí", "billingYear", 2027,
                                 "billingMonth", 1, "startDate", "2027-01-01"))))
@@ -257,6 +269,9 @@ class FeeManagementFlowTests {
         // Sinh công nợ lần 1 -> sinh cho đúng tổng số căn OCCUPIED
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
                         .header("Authorization", manager))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
+                        .header("Authorization", accountant))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.generatedCount").value(totalOccupied))
                 .andExpect(jsonPath("$.skippedCount").value(0));
@@ -278,13 +293,13 @@ class FeeManagementFlowTests {
 
         // Bấm sinh công nợ lần 2 -> chống trùng (generatedCount = 0, skippedCount = totalOccupied)
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
-                        .header("Authorization", manager))
+                        .header("Authorization", accountant))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.generatedCount").value(0))
                 .andExpect(jsonPath("$.skippedCount").value(totalOccupied));
 
         // Đã phát sinh công nợ -> không cho phép xóa đợt thu (400)
-        mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", admin))
+        mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", accountant))
                 .andExpect(status().isBadRequest());
     }
 
@@ -356,6 +371,7 @@ class FeeManagementFlowTests {
     @Test
     void rejectsUnitPricesAndComputedDebtsOutsideDatabasePrecision() throws Exception {
         String admin = token("admin");
+        String accountant = token("ketoan1");
         for (String amount : new String[]{"1.001", "10000000000.00"}) {
             mvc.perform(post("/api/fee-types").header("Authorization", admin)
                             .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
@@ -365,15 +381,15 @@ class FeeManagementFlowTests {
         }
         long type = createFeeType(admin, "Đơn giá tối đa " + shortId(), "BAT_BUOC", new BigDecimal("9999999999.99"));
         insertApartment("OVERFLOW-" + shortId(), new BigDecimal("2.00"), "OCCUPIED");
-        long campaign = createCampaign(admin, type, 2034, 2);
-        mvc.perform(post("/api/fee-campaigns/" + campaign + "/generate-payments").header("Authorization", admin))
+        long campaign = createCampaign(accountant, type, 2034, 2);
+        mvc.perform(post("/api/fee-campaigns/" + campaign + "/generate-payments").header("Authorization", accountant))
                 .andExpect(status().isBadRequest());
         assertThat(jdbc.sql("SELECT COUNT(*) FROM payments WHERE campaign_id = ?").param(campaign)
                 .query(Long.class).single()).isZero();
     }
 
     @Test
-    void rejectsInvalidDatesVoluntaryGenerationAndAccountantDelete() throws Exception {
+    void rejectsInvalidDatesVoluntaryGenerationAndOnlyAccountantDeletes() throws Exception {
         String admin = token("admin");
         String manager = token("manager1");
         String accountant = token("ketoan1");
@@ -381,7 +397,7 @@ class FeeManagementFlowTests {
         long voluntaryFeeTypeId = createFeeType(admin, "Quỹ tự nguyện test " + shortId(), "TU_NGUYEN", 0);
 
         // Hạn nộp nhỏ hơn ngày bắt đầu -> 400
-        mvc.perform(post("/api/fee-campaigns").header("Authorization", manager)
+        mvc.perform(post("/api/fee-campaigns").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "feeTypeId", voluntaryFeeTypeId,
@@ -393,7 +409,7 @@ class FeeManagementFlowTests {
                 .andExpect(status().isBadRequest());
 
         // Tạo đợt thu tự nguyện hợp lệ -> 201
-        String campaignJson = mvc.perform(post("/api/fee-campaigns").header("Authorization", manager)
+        String campaignJson = mvc.perform(post("/api/fee-campaigns").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "feeTypeId", voluntaryFeeTypeId,
@@ -408,13 +424,15 @@ class FeeManagementFlowTests {
 
         // Quỹ tự nguyện không được gọi sinh công nợ bắt buộc -> 400
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
-                        .header("Authorization", manager))
+                        .header("Authorization", accountant))
                 .andExpect(status().isBadRequest());
 
-        // ACCOUNTANT không được xóa đợt thu -> 403; MANAGER xóa đợt thu chưa có công nợ -> 204
-        mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", accountant))
+        // ADMIN / MANAGER không được xóa đợt thu -> 403; ACCOUNTANT xóa đợt thu chưa có công nợ -> 204
+        mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", admin))
                 .andExpect(status().isForbidden());
         mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", manager))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/fee-campaigns/" + campaignId).header("Authorization", accountant))
                 .andExpect(status().isNoContent());
 
         entityManager.flush();

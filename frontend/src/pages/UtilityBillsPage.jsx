@@ -26,12 +26,12 @@ const sumBy = (list) => list.reduce((sum, b) => sum + Number(b.amount || 0), 0);
 const TYPE_ORDER = Object.keys(UTILITY_TYPE);
 
 /**
- * Thu hộ điện, nước, internet (Luồng 5). Xem / thêm / sửa / ghi nhận đã nộp: ADMIN, MANAGER, ACCOUNTANT.
- * Xoá: ADMIN, MANAGER. Hoá đơn đã nộp không sửa / xoá được.
+ * Thu hộ điện, nước, internet (Luồng 5). Xem / thêm / sửa / ghi nhận đã nộp / xoá: chỉ ACCOUNTANT.
+ * Hoá đơn đã nộp không sửa / xoá được.
  */
 export default function UtilityBillsPage() {
     const { message } = App.useApp();
-    const canDelete = hasRole(['ADMIN', 'MANAGER']);
+    const canDelete = hasRole(['ACCOUNTANT']);
 
     const [bills, setBills] = useState([]);
     const [apartments, setApartments] = useState([]);

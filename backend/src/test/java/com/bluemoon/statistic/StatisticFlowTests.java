@@ -321,7 +321,7 @@ class StatisticFlowTests {
     }
 
     private void registerVehicle(long apartment, String type, String label) throws Exception {
-        send(201, "POST", "/api/vehicles", accountant, Map.of(
+        send(201, "POST", "/api/vehicles", manager, Map.of(
                 "apartmentId", apartment, "vehicleType", type, "licensePlate", label + "-" + suffix));
     }
 
@@ -344,7 +344,7 @@ class StatisticFlowTests {
         var body = new LinkedHashMap<String, Object>(Map.of("feeTypeId", type, "title", "Test " + suffix,
                 "billingYear", 2027, "startDate", "2027-07-01"));
         if (month != null) body.put("billingMonth", month);
-        long id = send(201, "POST", "/api/fee-campaigns", manager, body).path("id").asLong();
+        long id = send(201, "POST", "/api/fee-campaigns", accountant, body).path("id").asLong();
         campaigns.add(id);
         return id;
     }

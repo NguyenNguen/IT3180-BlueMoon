@@ -5,7 +5,7 @@ import { getCurrentUser } from '../utils/auth';
 
 /*
  * API Luồng 4 — thu phí và đóng góp (docs/integration/flow4-payments-statistics.md).
- * ADMIN, MANAGER, ACCOUNTANT. Mỗi dòng là tổng hợp theo cặp căn hộ–đợt thu.
+ * Chỉ ACCOUNTANT. Mỗi dòng là tổng hợp theo cặp căn hộ–đợt thu.
  *   GET  /payments?campaignId=&apartmentId=&status=   -> PaymentResponse[]
  *   GET  /payments/{id}                               -> PaymentResponse
  *   POST /payments/pay { apartmentId, campaignId, amountPaid, payerName, note? } -> PaymentResponse

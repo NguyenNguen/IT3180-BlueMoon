@@ -37,6 +37,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private static final String[] RESIDENCY_READ_PATHS = {
+            "/api/apartments", "/api/apartments/*", "/api/apartments/*/residency-events",
+            "/api/residents", "/api/residents/*/residency-events"
+    };
+
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final CustomUserDetailsService userDetailsService;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
@@ -60,8 +65,9 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
-                        .requestMatchers(HttpMethod.HEAD, "/api/apartments").hasAnyRole("MANAGER", "ACCOUNTANT")
+                        // ACCOUNTANT chỉ đọc bản rút gọn của căn hộ, cư dân và biến động cư trú.
+                        .requestMatchers(HttpMethod.GET, RESIDENCY_READ_PATHS).hasAnyRole("MANAGER", "ACCOUNTANT")
+                        .requestMatchers(HttpMethod.HEAD, RESIDENCY_READ_PATHS).hasAnyRole("MANAGER", "ACCOUNTANT")
                         .requestMatchers("/api/apartments", "/api/apartments/**", "/api/residents", "/api/residents/**")
                             .hasRole("MANAGER")
                         .anyRequest().authenticated()

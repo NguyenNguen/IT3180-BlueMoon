@@ -49,12 +49,21 @@ class PaymentFlowTests {
 
         long feeTypeId = createFeeType(admin, "Phí quản lý test " + shortId(), "BAT_BUOC", 6000);
         long apartmentId = insertApartment("T4M-" + shortId(), new BigDecimal("90.00"));
-        long campaignId = createCampaign(admin, feeTypeId, "Phí quản lý test 03/2027", 3, 2027);
+        long campaignId = createCampaign(accountant, feeTypeId, "Phí quản lý test 03/2027", 3, 2027);
 
         // Chưa đăng nhập không được truy cập API thu phí -> 401
         mvc.perform(get("/api/payments")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/payments/pay").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnauthorized());
+
+        // Chỉ ACCOUNTANT được thu tiền: ADMIN và MANAGER -> 403
+        String manager = token("manager1");
+        for (String other : new String[]{admin, manager}) {
+            mvc.perform(get("/api/payments").header("Authorization", other)).andExpect(status().isForbidden());
+            mvc.perform(post("/api/payments/pay").header("Authorization", other)
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
+        }
 
         // Sinh công nợ: 90.00 m2 * 6000 = 540,000
         mvc.perform(post("/api/fee-campaigns/" + campaignId + "/generate-payments")
@@ -143,7 +152,7 @@ class PaymentFlowTests {
 
         long feeTypeId = createFeeType(admin, "Quỹ vì người nghèo test " + shortId(), "TU_NGUYEN", 0);
         long apartmentId = insertApartment("T4V-" + shortId(), new BigDecimal("75.00"));
-        long campaignId = createCampaign(admin, feeTypeId, "Ủng hộ đồng bào test 2027", null, 2027);
+        long campaignId = createCampaign(accountant, feeTypeId, "Ủng hộ đồng bào test 2027", null, 2027);
 
         // Đóng góp lần 1 (chưa có bản ghi -> tự tạo mới với amountDue = 0, status = DA_NOP)
         String firstJson = mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
@@ -190,7 +199,7 @@ class PaymentFlowTests {
         String accountant = token("ketoan1");
         long feeTypeId = createFeeType(admin, "Quỹ giới hạn " + shortId(), "TU_NGUYEN", 0);
         long apartmentId = insertApartment("T4L-" + shortId(), new BigDecimal("75.00"));
-        long campaignId = createCampaign(admin, feeTypeId, "Quỹ giới hạn", null, 2027);
+        long campaignId = createCampaign(accountant, feeTypeId, "Quỹ giới hạn", null, 2027);
         var first = mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
                                 "apartmentId", apartmentId, "campaignId", campaignId, "payerName", "Người nộp đầu",
@@ -217,7 +226,7 @@ class PaymentFlowTests {
 
         long feeTypeId = createFeeType(admin, "Phí lọc test " + shortId(), "BAT_BUOC", 5000);
         long apartmentId = insertApartment("T4F-" + shortId(), new BigDecimal("80.00"));
-        long campaignId = createCampaign(admin, feeTypeId, "Đợt thu kiểm thử lọc", 4, 2027);
+        long campaignId = createCampaign(accountant, feeTypeId, "Đợt thu kiểm thử lọc", 4, 2027);
 
         // Chưa chạy generate-payments -> thu phí bắt buộc phải báo 404
         mvc.perform(post("/api/payments/pay").header("Authorization", accountant)
@@ -267,7 +276,7 @@ class PaymentFlowTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.apartmentId").value(apartmentId));
 
-        long otherCampaign = createCampaign(admin, feeTypeId, "Đợt khác của cùng căn", 5, 2027);
+        long otherCampaign = createCampaign(accountant, feeTypeId, "Đợt khác của cùng căn", 5, 2027);
         mvc.perform(post("/api/fee-campaigns/" + otherCampaign + "/generate-payments")
                         .header("Authorization", accountant))
                 .andExpect(status().isOk());

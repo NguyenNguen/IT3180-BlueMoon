@@ -54,6 +54,9 @@ class UtilityBillFlowTests {
 
         // Chưa đăng nhập -> 401
         mvc.perform(get("/api/utility-bills")).andExpect(status().isUnauthorized());
+        // ADMIN và MANAGER không quản lý hóa đơn tiện ích -> 403
+        mvc.perform(get("/api/utility-bills").header("Authorization", token("admin"))).andExpect(status().isForbidden());
+        mvc.perform(get("/api/utility-bills").header("Authorization", manager)).andExpect(status().isForbidden());
 
         // Tạo hóa đơn điện -> 201
         String createdJson = mvc.perform(post("/api/utility-bills").header("Authorization", accountant)
@@ -130,10 +133,10 @@ class UtilityBillFlowTests {
                                 "amount", 900000
                         ))))
                 .andExpect(status().isBadRequest());
-        mvc.perform(delete("/api/utility-bills/" + billId).header("Authorization", manager))
+        mvc.perform(delete("/api/utility-bills/" + billId).header("Authorization", accountant))
                 .andExpect(status().isBadRequest());
 
-        // Tạo 1 hóa đơn chưa nộp khác để kiểm tra xóa: ACCOUNTANT -> 403, MANAGER -> 204
+        // Tạo 1 hóa đơn chưa nộp khác để kiểm tra xóa: MANAGER -> 403, ACCOUNTANT -> 204
         String unpaidJson = mvc.perform(post("/api/utility-bills").header("Authorization", accountant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
@@ -147,9 +150,9 @@ class UtilityBillFlowTests {
                 .andReturn().getResponse().getContentAsString();
         long unpaidId = json.readTree(unpaidJson).get("id").asLong();
 
-        mvc.perform(delete("/api/utility-bills/" + unpaidId).header("Authorization", accountant))
-                .andExpect(status().isForbidden());
         mvc.perform(delete("/api/utility-bills/" + unpaidId).header("Authorization", manager))
+                .andExpect(status().isForbidden());
+        mvc.perform(delete("/api/utility-bills/" + unpaidId).header("Authorization", accountant))
                 .andExpect(status().isNoContent());
         entityManager.flush();
         assertThat(jdbc.sql("SELECT amount FROM utility_bills WHERE id = ? AND status = 'DA_NOP' AND utility_type = 'DIEN'")

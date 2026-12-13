@@ -22,12 +22,12 @@ const toUpdateRequest = (v, changes) => ({
 });
 
 /**
- * Quản lý xe gửi (Luồng 5). Xem / đăng ký / sửa: ADMIN, MANAGER, ACCOUNTANT. Ngừng gửi: ADMIN, MANAGER.
+ * Quản lý xe gửi (Luồng 5). Đăng ký / sửa / ngừng gửi: MANAGER. ACCOUNTANT chỉ xem; ADMIN không vào được.
  * Công nợ gửi xe của đợt thu = đơn giá × số xe đang gửi đúng loại (Luồng 3).
  */
 export default function VehiclesPage() {
     const { message } = App.useApp();
-    const canDeactivate = hasRole(['ADMIN', 'MANAGER']);
+    const canEdit = hasRole(['MANAGER']);
 
     const [vehicles, setVehicles] = useState([]);
     const [apartments, setApartments] = useState([]);
@@ -101,14 +101,14 @@ export default function VehiclesPage() {
         { title: 'Chủ xe', dataIndex: 'ownerName', render: (v) => v || <Typography.Text type="secondary">—</Typography.Text> },
         { title: 'Ngày đăng ký', dataIndex: 'registeredDate', width: 130, render: formatDate },
         { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <EnumTag map={VEHICLE_STATUS} value={v} /> },
-        {
+        canEdit && {
             title: 'Thao tác',
             key: 'actions',
             width: 120,
             render: (_, v) => (
                 <Space size="small">
                     <Button type="text" icon={<EditOutlined />} title="Sửa" onClick={() => setModal({ open: true, vehicle: v })} />
-                    {v.status === 'ACTIVE' && canDeactivate && (
+                    {v.status === 'ACTIVE' && (
                         <Popconfirm
                             title={`Ngừng gửi xe ${v.licensePlate}?`}
                             description="Xe không còn được tính vào phí gửi xe của các đợt sinh nợ sau."
@@ -138,16 +138,18 @@ export default function VehiclesPage() {
                 </Space>
             ),
         },
-    ];
+    ].filter(Boolean);
 
     return (
         <>
             <PageHeader
                 title="Quản lý gửi xe"
                 extra={
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, vehicle: null })}>
-                        Đăng ký xe
-                    </Button>
+                    canEdit && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, vehicle: null })}>
+                            Đăng ký xe
+                        </Button>
+                    )
                 }
             />
 

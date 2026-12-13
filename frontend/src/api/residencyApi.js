@@ -2,8 +2,10 @@ import axiosClient, { USE_MOCK } from './axiosClient';
 import { mockApartments, mockDelay, mockError } from './mockData';
 
 /*
- * API Luồng 2 — căn hộ và cư trú (docs/integration/flow2-residency.md). Chỉ MANAGER ghi được;
- * ACCOUNTANT chỉ xem danh sách căn rút gọn (id, apartmentCode, areaM2); ADMIN nhận 403.
+ * API Luồng 2 — căn hộ và cư trú (docs/integration/flow2-residency.md). Chỉ MANAGER ghi được; ADMIN nhận 403.
+ * ACCOUNTANT chỉ đọc bản rút gọn: căn { id, apartmentCode, areaM2 }, cư dân { id, apartmentId, fullName },
+ * biến động { id, residentId, changeType, startDate, endDate, apartmentId, destinationApartmentId };
+ * không xem được GET /residents/{id} và /residents/{id}/details.
  *   GET   /apartments?apartmentCode=&page=&size=      -> Page<ApartmentResponse>
  *   POST  /apartments                                  -> ApartmentResponse (409 mã trùng)
  *   GET   /apartments/{id} · PATCH /apartments/{id}    -> ApartmentResponse ("" xoá chủ căn / SĐT)

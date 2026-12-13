@@ -3,13 +3,13 @@ import { mockApartments, mockDelay, mockError } from './mockData';
 
 /*
  * API Luồng 5 — phương tiện (docs/integration/flow5-vehicles-utilities.md).
+ * Xem: MANAGER, ACCOUNTANT. Đăng ký / sửa / ngừng gửi: chỉ MANAGER. ADMIN nhận 403.
  *   GET   /vehicles?apartmentId=&apartmentCode=&vehicleType=&status=&licensePlate=  -> VehicleResponse[]
  *         (apartmentCode khớp toàn mã, licensePlate khớp một phần)
  *   POST  /vehicles                       -> 201 VehicleResponse (400 căn trống, 409 trùng biển số)
- *   PUT   /vehicles/{id}                  -> VehicleResponse (bỏ status / registeredDate để giữ nguyên;
- *                                            ACCOUNTANT chuyển ACTIVE -> INACTIVE nhận 403)
- *   PATCH /vehicles/{id}/deactivate       (ADMIN, MANAGER) -> VehicleResponse status INACTIVE
- *   DELETE /vehicles/{id}                 (ADMIN, MANAGER) cũng chỉ đặt INACTIVE, nên frontend dùng PATCH deactivate.
+ *   PUT   /vehicles/{id}                  -> VehicleResponse (bỏ status / registeredDate để giữ nguyên)
+ *   PATCH /vehicles/{id}/deactivate       -> VehicleResponse status INACTIVE
+ *   DELETE /vehicles/{id}                 cũng chỉ đặt INACTIVE, nên frontend dùng PATCH deactivate.
  */
 
 const cleanParams = (params = {}) =>

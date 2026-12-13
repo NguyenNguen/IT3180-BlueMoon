@@ -3,7 +3,8 @@ import { mockApartments, mockDelay, mockError, mockFeeCampaigns, mockFeeTypes, m
 import { getCurrentUser } from '../utils/auth';
 
 /*
- * API Luồng 3 — loại phí và đợt thu (docs/integration/flow3-fee-types-campaigns.md):
+ * API Luồng 3 — loại phí và đợt thu (docs/integration/flow3-fee-types-campaigns.md).
+ * Loại phí: cả 3 vai trò xem, chỉ ADMIN ghi. Đợt thu: chỉ ACCOUNTANT.
  *   GET    /fee-types?category=&activeOnly=        -> FeeTypeResponse[]
  *   POST   /fee-types                              (ADMIN) -> FeeTypeResponse
  *   PUT    /fee-types/{id}                         (ADMIN) -> FeeTypeResponse
@@ -11,7 +12,7 @@ import { getCurrentUser } from '../utils/auth';
  *   GET    /fee-campaigns?year=&month=&feeTypeId=  -> FeeCampaignResponse[]
  *   POST   /fee-campaigns                          -> FeeCampaignResponse
  *   PUT    /fee-campaigns/{id}                     -> FeeCampaignResponse
- *   DELETE /fee-campaigns/{id}                     (ADMIN, MANAGER) chỉ xoá được đợt chưa có công nợ
+ *   DELETE /fee-campaigns/{id}                     chỉ xoá được đợt chưa có công nợ
  *   POST   /fee-campaigns/{id}/generate-payments   -> { generatedCount, skippedCount, message }
  *   GET    /payments?campaignId=                   -> PaymentResponse[] (xem chi tiết đợt thu)
  */

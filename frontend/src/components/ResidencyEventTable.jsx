@@ -14,6 +14,7 @@ const PAGE_SIZE = 10;
  * - apartmentCodes: Map id căn -> mã căn, để hiện mã thay cho ID.
  * - residentNames: Map id cư dân -> họ tên (lịch sử theo căn), bỏ trống thì ẩn cột cư dân.
  * - onResidentClick(residentId): bấm vào cư dân để mở hồ sơ, kể cả người đã chuyển đi khỏi căn.
+ * - brief: bản rút gọn cho ACCOUNTANT (backend không trả lý do / thời điểm ghi) nên ẩn hai cột đó.
  */
 export default function ResidencyEventTable({
     fetchPage,
@@ -21,6 +22,7 @@ export default function ResidencyEventTable({
     apartmentCodes = new Map(),
     residentNames,
     onResidentClick,
+    brief = false,
 }) {
     const { message } = App.useApp();
     const [data, setData] = useState({ items: [], totalElements: 0 });
@@ -100,7 +102,7 @@ export default function ResidencyEventTable({
                     codeOf(e.apartmentId) ?? <Typography.Text type="secondary">Chưa xác minh</Typography.Text>
                 ),
         },
-        {
+        !brief && {
             title: 'Lý do',
             dataIndex: 'reason',
             render: (reason, e) => (
@@ -110,8 +112,8 @@ export default function ResidencyEventTable({
                 </>
             ),
         },
-        { title: 'Ghi lúc', dataIndex: 'createdAt', width: 140, render: formatDateTime },
-    ];
+        !brief && { title: 'Ghi lúc', dataIndex: 'createdAt', width: 140, render: formatDateTime },
+    ].filter(Boolean);
 
     return (
         <Table

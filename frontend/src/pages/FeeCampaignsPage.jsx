@@ -156,11 +156,11 @@ function CampaignDetailDrawer({ campaign, reloadKey, onClose, onGenerate }) {
 }
 
 /**
- * Quản lý đợt thu (Luồng 3B). Xem / tạo / sửa / sinh công nợ: ADMIN, MANAGER, ACCOUNTANT. Xoá: ADMIN, MANAGER.
+ * Quản lý đợt thu (Luồng 3B). Xem / tạo / sửa / sinh công nợ / xoá: chỉ ACCOUNTANT.
  */
 export default function FeeCampaignsPage() {
     const { message } = App.useApp();
-    const canDelete = hasRole(['ADMIN', 'MANAGER']);
+    const canDelete = hasRole(['ACCOUNTANT']);
 
     const [campaigns, setCampaigns] = useState([]);
     const [feeTypes, setFeeTypes] = useState([]);

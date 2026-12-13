@@ -46,7 +46,7 @@ const noteColumn = {
 };
 
 /**
- * Thu phí & đóng góp (Luồng 4). ADMIN, MANAGER, ACCOUNTANT.
+ * Thu phí & đóng góp (Luồng 4). Chỉ ACCOUNTANT.
  * Mỗi dòng là tổng hợp của một căn trong một đợt thu: backend cộng dồn các lượt nộp,
  * chưa có API lịch sử / huỷ từng lượt nên trang không có phiếu thu riêng cho từng lần.
  */
