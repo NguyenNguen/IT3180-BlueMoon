@@ -38,7 +38,7 @@ public class UtilityBillController {
      * Retrieves utility bills filtered by apartment, service type, billing period, or status.
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<List<UtilityBillResponse>> getAllBills(
             @RequestParam(required = false) Long apartmentId,
             @RequestParam(required = false) String apartmentCode,
@@ -54,7 +54,7 @@ public class UtilityBillController {
      * Retrieves details of a single utility bill by ID.
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<UtilityBillResponse> getBillById(@PathVariable Long id) {
         return ResponseEntity.ok(utilityBillService.getById(id));
     }
@@ -63,7 +63,7 @@ public class UtilityBillController {
      * Creates a new utility bill record.
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<UtilityBillResponse> createBill(
             @Valid @RequestBody UtilityBillRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(utilityBillService.create(request));
@@ -73,7 +73,7 @@ public class UtilityBillController {
      * Batch-imports multiple utility bills in a single atomic transaction.
      */
     @PostMapping("/batch")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<List<UtilityBillResponse>> createBillsBatch(
             @RequestBody @NotEmpty(message = "Danh sách hóa đơn không được để trống")
             List<@NotNull(message = "Dòng hóa đơn không được để trống") @Valid UtilityBillRequest> requests) {
@@ -85,7 +85,7 @@ public class UtilityBillController {
      * Updates an unpaid utility bill.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<UtilityBillResponse> updateBill(
             @PathVariable Long id,
             @Valid @RequestBody UtilityBillRequest request) {
@@ -96,16 +96,16 @@ public class UtilityBillController {
      * Confirms payment of a utility bill and records the payment timestamp.
      */
     @PutMapping("/{id}/pay")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<UtilityBillResponse> payBill(@PathVariable Long id) {
         return ResponseEntity.ok(utilityBillService.payBill(id));
     }
 
     /**
-     * Deletes an unpaid utility bill (ADMIN or MANAGER only).
+     * Deletes an unpaid utility bill (ACCOUNTANT only).
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<Void> deleteBill(@PathVariable Long id) {
         utilityBillService.delete(id);
         return ResponseEntity.noContent().build();

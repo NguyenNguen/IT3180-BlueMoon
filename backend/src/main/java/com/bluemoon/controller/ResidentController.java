@@ -16,12 +16,13 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import org.springframework.security.core.Authentication;
+
 import java.security.Principal;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/residents")
-@PreAuthorize("hasRole('MANAGER')")
 @Validated
 @RequiredArgsConstructor
 public class ResidentController {
@@ -29,6 +30,7 @@ public class ResidentController {
     private final ResidentService residents;
     private final ResidencyEventService events;
 
+    @PreAuthorize("hasRole('MANAGER')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ResidentResponse createResident(@Valid @RequestBody ResidentCreateRequest request,
@@ -38,29 +40,36 @@ public class ResidentController {
     }
 
     @GetMapping
-    public PageResponse<ResidentResponse> listResidents(
+    @PreAuthorize("hasAnyRole('MANAGER', 'ACCOUNTANT')")
+    public PageResponse<?> listResidents(
             @RequestParam @Positive Long apartmentId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return residents.listResidents(apartmentId, PageRequest.of(page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            Authentication authentication) {
+        PageResponse<ResidentResponse> result = residents.listResidents(apartmentId, PageRequest.of(page, size));
+        return Roles.isManager(authentication) ? result : Roles.mapPage(result, ResidentSummaryResponse::from);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @GetMapping("/{id}")
     public ResidentResponse getResident(@PathVariable @Positive Long id) {
         return residents.getResident(id);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @GetMapping("/{id}/details")
     public ResidentDetailsResponse getDetails(@PathVariable @Positive Long id) {
         return residents.getDetails(id);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @PatchMapping("/{id}/details")
     public ResidentResponse updateDetails(@PathVariable @Positive Long id,
                                            @Valid @RequestBody ResidentDetailsUpdateRequest request) {
         return residents.updateDetails(id, request);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @PatchMapping("/{id}")
     public ResidentResponse updateResident(@PathVariable @Positive Long id,
                                            @Valid @RequestBody ResidentUpdateRequest request) {
@@ -70,6 +79,7 @@ public class ResidentController {
         return residents.updateResident(id, request);
     }
 
+    @PreAuthorize("hasRole('MANAGER')")
     @PostMapping("/{id}/residency-events")
     @ResponseStatus(HttpStatus.CREATED)
     public ResidencyEventResponse recordEvent(@PathVariable @Positive Long id,
@@ -79,10 +89,13 @@ public class ResidentController {
     }
 
     @GetMapping("/{id}/residency-events")
-    public PageResponse<ResidencyEventResponse> listEvents(
+    @PreAuthorize("hasAnyRole('MANAGER', 'ACCOUNTANT')")
+    public PageResponse<?> listEvents(
             @PathVariable @Positive Long id,
             @RequestParam(defaultValue = "0") @Min(0) int page,
-            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return events.listEvents(id, PageRequest.of(page, size));
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            Authentication authentication) {
+        PageResponse<ResidencyEventResponse> result = events.listEvents(id, PageRequest.of(page, size));
+        return Roles.isManager(authentication) ? result : Roles.mapPage(result, ResidencyEventSummaryResponse::from);
     }
 }

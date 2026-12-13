@@ -7,9 +7,10 @@ Tất cả endpoint yêu cầu header `Authorization: Bearer <token>` từ `POST
 ## 1. Quản lý Phương tiện (`/api/vehicles`)
 
 ### Phân quyền
-- `GET /api/vehicles`, `GET /api/vehicles/{id}`: `ADMIN`, `MANAGER`, `ACCOUNTANT`
-- `POST /api/vehicles`, `PUT /api/vehicles/{id}`: `ADMIN`, `MANAGER`, `ACCOUNTANT`
-- `PATCH /api/vehicles/{id}/deactivate`, `DELETE /api/vehicles/{id}`: `ADMIN`, `MANAGER`
+- `GET /api/vehicles`, `GET /api/vehicles/{id}`: `MANAGER`, `ACCOUNTANT`
+- `POST /api/vehicles`, `PUT /api/vehicles/{id}`: `MANAGER`
+- `PATCH /api/vehicles/{id}/deactivate`, `DELETE /api/vehicles/{id}`: `MANAGER`
+- `ADMIN` nhận `403` trên mọi route xe.
 
 ### Danh sách Endpoint
 | Method & Path | Tham số / Payload | Kết quả & Lỗi nghiệp vụ |
@@ -17,11 +18,11 @@ Tất cả endpoint yêu cầu header `Authorization: Bearer <token>` từ `POST
 | `GET /api/vehicles` | Query tùy chọn: `apartmentId`, `apartmentCode`, `vehicleType` (`XE_MAY` \| `O_TO`), `status` (`ACTIVE` \| `INACTIVE`), `licensePlate` | `200` mảng `VehicleResponse`. `400` nếu `vehicleType` hoặc `status` không hợp lệ. |
 | `GET /api/vehicles/{id}` | Path: `id` | `200` `VehicleResponse`. `404` không tìm thấy xe. |
 | `POST /api/vehicles` | `apartmentId` (bắt buộc), `licensePlate` (bắt buộc, tối đa 20 ký tự), `vehicleType` (`XE_MAY` \| `O_TO`), tùy chọn `ownerName`, `registeredDate` (`YYYY-MM-DD`, mặc định hôm nay), `status` (mặc định `ACTIVE`) | `201` `VehicleResponse`. `400` căn hộ đang `VACANT`, ngày đăng ký tương lai hoặc dữ liệu sai; `404` thiếu căn hộ; `409` trùng biển số. |
-| `PUT /api/vehicles/{id}` | Payload giống `POST`. Bỏ `status` hoặc `registeredDate` để giữ giá trị hiện tại | `200` `VehicleResponse`. `400` chuyển xe `ACTIVE` sang căn `VACANT`, kích hoạt tại căn trống hoặc dùng ngày tương lai. `403` nếu `ACCOUNTANT` chuyển xe đang `ACTIVE` thành `INACTIVE`. `404` thiếu xe/căn hộ. `409` trùng biển số. |
+| `PUT /api/vehicles/{id}` | Payload giống `POST`. Bỏ `status` hoặc `registeredDate` để giữ giá trị hiện tại | `200` `VehicleResponse`. `400` chuyển xe `ACTIVE` sang căn `VACANT`, kích hoạt tại căn trống hoặc dùng ngày tương lai. `404` thiếu xe/căn hộ. `409` trùng biển số. |
 | `PATCH /api/vehicles/{id}/deactivate` | Không cần body | `200` `VehicleResponse` với `status = INACTIVE`. `400` xe đã `INACTIVE`; `404` thiếu xe. |
 | `DELETE /api/vehicles/{id}` | Không cần body | `204 No Content`. Giữ bản ghi và đặt `INACTIVE`, kể cả khi xe đã ở trạng thái này. `404` thiếu xe. |
 
-Biển số được cắt khoảng trắng đầu/cuối, viết hoa và giữ duy nhất giữa các bản ghi. Sau khi ngừng gửi, `GET /api/vehicles/{id}` vẫn trả cùng ID và `status=INACTIVE`. Thao tác sửa và ngừng gửi khóa cùng bản ghi xe. Quyền ngừng gửi thuộc `ADMIN` và `MANAGER` trên cả ba đường `PUT`, `PATCH /deactivate` và `DELETE`.
+Biển số được cắt khoảng trắng đầu/cuối, viết hoa và giữ duy nhất giữa các bản ghi. Sau khi ngừng gửi, `GET /api/vehicles/{id}` vẫn trả cùng ID và `status=INACTIVE`. Thao tác sửa và ngừng gửi khóa cùng bản ghi xe. Quyền ngừng gửi chỉ thuộc `MANAGER` trên cả ba đường `PUT`, `PATCH /deactivate` và `DELETE`.
 
 ### Ví dụ Payload & Response
 ```json
@@ -65,8 +66,8 @@ Ví dụ xe đã ngừng gửi trong tháng 12, đến tháng 1 mới lập đ�
 ## 2. Thu hộ Điện, Nước, Internet (`/api/utility-bills`)
 
 ### Phân quyền
-- `GET`, `POST`, `POST /batch`, `PUT`, `PUT /{id}/pay`: `ADMIN`, `MANAGER`, `ACCOUNTANT`
-- `DELETE /api/utility-bills/{id}`: `ADMIN`, `MANAGER`
+- `GET`, `POST`, `POST /batch`, `PUT`, `PUT /{id}/pay`, `DELETE`: chỉ `ACCOUNTANT`
+- `ADMIN` và `MANAGER` nhận `403`.
 
 ### Danh sách Endpoint
 | Method & Path | Tham số / Payload | Kết quả & Lỗi nghiệp vụ |

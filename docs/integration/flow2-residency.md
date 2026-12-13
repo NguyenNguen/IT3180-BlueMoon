@@ -9,6 +9,9 @@ Gửi `Authorization: Bearer <token>` từ `POST /api/auth/login`. Thiếu JWT h
 | Vai trò | Màn hình và method/path | Dữ liệu vào | Kết quả và lỗi nghiệp vụ |
 | --- | --- | --- | --- |
 | ACCOUNTANT | Tìm căn để thu phí · `GET /api/apartments` | `apartmentCode`, `page`, `size` tùy chọn | `200` trang căn, mỗi phần tử đúng `id`, `apartmentCode`, `areaM2`. `400` tham số sai. |
+| ACCOUNTANT | Xem căn rút gọn · `GET /api/apartments/{id}` | ID căn | `200` đúng `id`, `apartmentCode`, `areaM2`. `404` thiếu căn. |
+| ACCOUNTANT | Xem cư dân rút gọn · `GET /api/residents?apartmentId={id}` | Cùng tham số với MANAGER | `200` trang cư dân, mỗi phần tử đúng `id`, `apartmentId`, `fullName`. `400` tham số sai, `404` thiếu căn. |
+| ACCOUNTANT | Xem biến động rút gọn · `GET /api/residents/{id}/residency-events`, `GET /api/apartments/{id}/residency-events` | `page`, `size` tùy chọn | `200` trang sự kiện, mỗi phần tử đúng `id`, `residentId`, `changeType`, `startDate`, `endDate`, `apartmentId`, `destinationApartmentId` (không có lý do, người ghi, thời điểm ghi). |
 | MANAGER | Danh sách/tìm căn · `GET /api/apartments` | Cùng bộ lọc | `200` trang căn đầy đủ như chi tiết. `400` tham số sai. |
 | MANAGER | Tạo căn · `POST /api/apartments` | `apartmentCode`, `floor`, `areaM2`, tùy chọn `apartmentType`, `status`, `ownerName`, `ownerPhone` | `201` căn đầy đủ. `400` dữ liệu sai, `409` mã trùng. |
 | MANAGER | Chi tiết/sửa căn · `GET/PATCH /api/apartments/{id}` | PATCH gửi các trường căn cần sửa | `200` căn đầy đủ gồm `id` và các trường trên. `400` dữ liệu sai, `404` thiếu căn, `409` mã trùng. |
@@ -19,6 +22,8 @@ Gửi `Authorization: Bearer <token>` từ `POST /api/auth/login`. Thiếu JWT h
 | MANAGER | Sửa hồ sơ nghiệp vụ · `PATCH /api/residents/{id}/details` | Chọn các trường `fullName`, `dateOfBirth`, `cccd`, `gender`, `phone`, `relationshipToOwner` | `200` hồ sơ cơ bản. `400` dữ liệu/trường sai, `404` thiếu hồ sơ, `409` CCCD trùng. |
 | MANAGER | Ghi biến động · `POST /api/residents/{id}/residency-events` | `changeType`, `startDate`, tùy chọn `reason`, `expectedReturnDate` hoặc `apartmentId` theo loại | `201` sự kiện. `400` ngày/loại/tham số sai, `404` thiếu căn hoặc hồ sơ, `409` biến động trùng, sai thứ tự, xung đột trạng thái hoặc dữ liệu cũ cần đối soát. |
 | MANAGER | Xem lịch sử cư dân/căn · `GET /api/residents/{id}/residency-events`, `GET /api/apartments/{id}/residency-events` | `page`, `size` tùy chọn | `200` trang sự kiện. `400` tham số sai, `404` thiếu hồ sơ/căn. |
+
+ACCOUNTANT nhận `403` trên mọi thao tác ghi, trên `GET /api/residents/{id}` và `GET /api/residents/{id}/details`. Các route chỉ đọc kể trên trả bản đầy đủ cho MANAGER và bản rút gọn cho ACCOUNTANT.
 
 `HEAD /api/apartments` áp dụng cùng quyền và bộ lọc như GET, với body rỗng. Xem [khởi tạo tài khoản và JWT](flow1-account.md) để chạy nghiệp vụ trên DB mới.
 

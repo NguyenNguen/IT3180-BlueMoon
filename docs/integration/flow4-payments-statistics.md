@@ -18,7 +18,7 @@ Luồng 4 ghi nhận thu phí và đóng góp tự nguyện trên bản ghi theo
 
 ## 2. Danh sách API
 
-Tất cả các API trong `PaymentController` đều yêu cầu một trong 3 quyền: **`ADMIN`**, **`MANAGER`**, hoặc **`ACCOUNTANT`**.
+Tất cả các API trong `PaymentController` chỉ dành cho **`ACCOUNTANT`**. `ADMIN` và `MANAGER` nhận `403`.
 
 | Method | Endpoint | Hàm Controller | Hàm Service được gọi | Mục đích |
 | :--- | :--- | :--- | :--- | :--- |

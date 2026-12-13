@@ -34,7 +34,7 @@ public class FeeCampaignController {
      * Retrieves billing campaigns filtered by billing year, month, or fee type ID.
      */
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<List<FeeCampaignResponse>> getAllCampaigns(
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
@@ -46,7 +46,7 @@ public class FeeCampaignController {
      * Retrieves details of a specific billing campaign by ID.
      */
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<FeeCampaignResponse> getCampaignById(@PathVariable Long id) {
         return ResponseEntity.ok(feeCampaignService.getById(id));
     }
@@ -55,7 +55,7 @@ public class FeeCampaignController {
      * Creates a new billing campaign and locks the current unit price from its fee type.
      */
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<FeeCampaignResponse> createCampaign(
             @Valid @RequestBody FeeCampaignRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -66,7 +66,7 @@ public class FeeCampaignController {
      * Updates metadata (title, billing period, dates) of an existing campaign.
      */
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<FeeCampaignResponse> updateCampaign(
             @PathVariable Long id,
             @Valid @RequestBody FeeCampaignRequest request) {
@@ -77,7 +77,7 @@ public class FeeCampaignController {
      * Deletes a campaign if no payment or debt records have been generated yet.
      */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<Void> deleteCampaign(@PathVariable Long id) {
         feeCampaignService.delete(id);
         return ResponseEntity.noContent().build();
@@ -87,7 +87,7 @@ public class FeeCampaignController {
      * Automatically generates debt records for all occupied apartments in this campaign.
      */
     @PostMapping("/{id}/generate-payments")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<?> generatePayments(@PathVariable Long id) {
         return ResponseEntity.ok(feeCampaignService.generatePaymentsForCampaign(id));
     }

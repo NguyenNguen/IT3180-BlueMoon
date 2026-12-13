@@ -30,7 +30,7 @@ public class PaymentController {
      * Retrieves payment records filtered by campaign ID, apartment ID, or status.
      */
     @GetMapping("/payments")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<List<PaymentResponse>> getPayments(
             @RequestParam(required = false) Long campaignId,
             @RequestParam(required = false) Long apartmentId,
@@ -43,7 +43,7 @@ public class PaymentController {
      * Records a mandatory fee payment (full/partial) or a voluntary contribution.
      */
     @PostMapping("/payments/pay")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<PaymentResponse> recordPayment(
             @Valid @RequestBody PaymentRequest request) {
         return ResponseEntity.ok(paymentService.recordPayment(request));
@@ -53,7 +53,7 @@ public class PaymentController {
      * Retrieves a single payment record by its ID.
      */
     @GetMapping("/payments/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'ACCOUNTANT')")
+    @PreAuthorize("hasRole('ACCOUNTANT')")
     public ResponseEntity<PaymentResponse> getPaymentById(@PathVariable Long id) {
         return ResponseEntity.ok(paymentService.getPaymentById(id));
     }

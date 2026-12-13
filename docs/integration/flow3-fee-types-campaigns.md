@@ -58,12 +58,12 @@ Sau khi có loại phí, Ban quản trị tạo các đợt thu cụ thể theo 
 
 | Method | Endpoint | Hàm Controller | Hàm Service được gọi | Quyền (`@PreAuthorize`) |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/fee-campaigns` | `getAllCampaigns(year, month, feeTypeId)` | `feeCampaignService.getAll(year, month, feeTypeId)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
-| `GET` | `/api/fee-campaigns/{id}` | `getCampaignById(id)` | `feeCampaignService.getById(id)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
-| `POST` | `/api/fee-campaigns` | `createCampaign(request)` | `feeCampaignService.create(request)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
-| `PUT` | `/api/fee-campaigns/{id}` | `updateCampaign(id, request)` | `feeCampaignService.update(id, request)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
-| `DELETE` | `/api/fee-campaigns/{id}` | `deleteCampaign(id)` | `feeCampaignService.delete(id)` | `ADMIN`, `MANAGER` |
-| `POST` | `/api/fee-campaigns/{id}/generate-payments` | `generatePayments(id)` | `feeCampaignService.generatePaymentsForCampaign(id)` | `ADMIN`, `MANAGER`, `ACCOUNTANT` |
+| `GET` | `/api/fee-campaigns` | `getAllCampaigns(year, month, feeTypeId)` | `feeCampaignService.getAll(year, month, feeTypeId)` | `ACCOUNTANT` |
+| `GET` | `/api/fee-campaigns/{id}` | `getCampaignById(id)` | `feeCampaignService.getById(id)` | `ACCOUNTANT` |
+| `POST` | `/api/fee-campaigns` | `createCampaign(request)` | `feeCampaignService.create(request)` | `ACCOUNTANT` |
+| `PUT` | `/api/fee-campaigns/{id}` | `updateCampaign(id, request)` | `feeCampaignService.update(id, request)` | `ACCOUNTANT` |
+| `DELETE` | `/api/fee-campaigns/{id}` | `deleteCampaign(id)` | `feeCampaignService.delete(id)` | `ACCOUNTANT` |
+| `POST` | `/api/fee-campaigns/{id}/generate-payments` | `generatePayments(id)` | `feeCampaignService.generatePaymentsForCampaign(id)` | `ACCOUNTANT` |
 
 ### Bộ lọc `GET /api/fee-campaigns`
 
@@ -125,7 +125,7 @@ sequenceDiagram
     FTS-->>FTC: FeeTypeResponse
     FTC-->>BQT: 201 Created
 
-    Note over BQT,DB: Giai đoạn 3B: Mở đợt thu & Sinh công nợ
+    Note over BQT,DB: Giai đoạn 3B: Mở đợt thu & Sinh công nợ (Chỉ ACCOUNTANT)
     BQT->>FCC: POST /api/fee-campaigns (FeeCampaignRequest)
     FCC->>FCS: create(request)
     FCS->>DB: SELECT unit_price FROM fee_types

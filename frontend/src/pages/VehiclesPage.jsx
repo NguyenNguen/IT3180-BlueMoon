@@ -1,4 +1,4 @@
-import { EditOutlined, PlusOutlined, ReloadOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons';
+import { EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons';
 import { App, Button, Card, Col, Input, Popconfirm, Row, Select, Space, Statistic, Table, Typography } from 'antd';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getErrorMessage } from '../api/axiosClient';
@@ -11,6 +11,7 @@ import VehicleFormModal from '../components/VehicleFormModal';
 import { hasRole } from '../utils/auth';
 import { VEHICLE_STATUS, VEHICLE_TYPE, toOptions } from '../utils/enums';
 import { formatDate } from '../utils/format';
+import { byDate, byEnumLabel, byText, matchesSearch } from '../utils/table';
 
 /** Gửi lại đủ trường bắt buộc của PUT khi chỉ đổi trạng thái; bỏ registeredDate để giữ nguyên. */
 const toUpdateRequest = (v, changes) => ({
@@ -22,17 +23,18 @@ const toUpdateRequest = (v, changes) => ({
 });
 
 /**
- * Quản lý xe gửi (Luồng 5). Xem / đăng ký / sửa: ADMIN, MANAGER, ACCOUNTANT. Ngừng gửi: ADMIN, MANAGER.
+ * Quản lý xe gửi (Luồng 5). Đăng ký / sửa / ngừng gửi: MANAGER. ACCOUNTANT chỉ xem; ADMIN không vào được.
  * Công nợ gửi xe của đợt thu = đơn giá × số xe đang gửi đúng loại (Luồng 3).
  */
 export default function VehiclesPage() {
     const { message } = App.useApp();
-    const canDeactivate = hasRole(['ADMIN', 'MANAGER']);
+    const canEdit = hasRole(['MANAGER']);
 
     const [vehicles, setVehicles] = useState([]);
     const [apartments, setApartments] = useState([]);
     const [loading, setLoading] = useState(false);
     const [filters, setFilters] = useState({ status: 'ACTIVE' });
+    const [search, setSearch] = useState('');
     const [modal, setModal] = useState({ open: false, vehicle: null });
 
     const load = useCallback(async () => {
@@ -69,9 +71,12 @@ export default function VehiclesPage() {
         };
     }, [vehicles]);
 
-    const sorted = useMemo(
-        () => [...vehicles].sort((a, b) => a.apartmentCode.localeCompare(b.apartmentCode) || a.licensePlate.localeCompare(b.licensePlate)),
-        [vehicles]
+    const filtered = useMemo(
+        () =>
+            vehicles
+                .filter((v) => matchesSearch(search, v.licensePlate, v.ownerName, v.apartmentCode))
+                .sort((a, b) => byText('apartmentCode')(a, b) || byText('licensePlate')(a, b)),
+        [vehicles, search]
     );
 
     const closeModal = () => setModal({ open: false, vehicle: null });
@@ -95,20 +100,42 @@ export default function VehiclesPage() {
     };
 
     const columns = [
-        { title: 'Biển số', dataIndex: 'licensePlate', render: (v) => <Typography.Text strong>{v}</Typography.Text> },
-        { title: 'Loại xe', dataIndex: 'vehicleType', width: 100, render: (v) => VEHICLE_TYPE[v]?.label ?? v },
-        { title: 'Căn hộ', dataIndex: 'apartmentCode', width: 100 },
-        { title: 'Chủ xe', dataIndex: 'ownerName', render: (v) => v || <Typography.Text type="secondary">—</Typography.Text> },
-        { title: 'Ngày đăng ký', dataIndex: 'registeredDate', width: 130, render: formatDate },
-        { title: 'Trạng thái', dataIndex: 'status', width: 120, render: (v) => <EnumTag map={VEHICLE_STATUS} value={v} /> },
         {
+            title: 'Biển số',
+            dataIndex: 'licensePlate',
+            sorter: byText('licensePlate'),
+            render: (v) => <Typography.Text strong>{v}</Typography.Text>,
+        },
+        {
+            title: 'Loại xe',
+            dataIndex: 'vehicleType',
+            width: 110,
+            sorter: byEnumLabel('vehicleType', VEHICLE_TYPE),
+            render: (v) => VEHICLE_TYPE[v]?.label ?? v,
+        },
+        { title: 'Căn hộ', dataIndex: 'apartmentCode', width: 110, sorter: byText('apartmentCode') },
+        {
+            title: 'Chủ xe',
+            dataIndex: 'ownerName',
+            sorter: byText('ownerName'),
+            render: (v) => v || <Typography.Text type="secondary">—</Typography.Text>,
+        },
+        { title: 'Ngày đăng ký', dataIndex: 'registeredDate', width: 140, sorter: byDate('registeredDate'), render: formatDate },
+        {
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            width: 130,
+            sorter: byEnumLabel('status', VEHICLE_STATUS),
+            render: (v) => <EnumTag map={VEHICLE_STATUS} value={v} />,
+        },
+        canEdit && {
             title: 'Thao tác',
             key: 'actions',
             width: 120,
             render: (_, v) => (
                 <Space size="small">
                     <Button type="text" icon={<EditOutlined />} title="Sửa" onClick={() => setModal({ open: true, vehicle: v })} />
-                    {v.status === 'ACTIVE' && canDeactivate && (
+                    {v.status === 'ACTIVE' && (
                         <Popconfirm
                             title={`Ngừng gửi xe ${v.licensePlate}?`}
                             description="Xe không còn được tính vào phí gửi xe của các đợt sinh nợ sau."
@@ -138,16 +165,18 @@ export default function VehiclesPage() {
                 </Space>
             ),
         },
-    ];
+    ].filter(Boolean);
 
     return (
         <>
             <PageHeader
                 title="Quản lý gửi xe"
                 extra={
-                    <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, vehicle: null })}>
-                        Đăng ký xe
-                    </Button>
+                    canEdit && (
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setModal({ open: true, vehicle: null })}>
+                            Đăng ký xe
+                        </Button>
+                    )
                 }
             />
 
@@ -171,11 +200,13 @@ export default function VehiclesPage() {
 
             <Card>
                 <Space wrap style={{ marginBottom: 16 }}>
-                    <Input.Search
-                        placeholder="Tìm biển số..."
+                    <Input
+                        placeholder="Tìm biển số, chủ xe, căn..."
+                        prefix={<SearchOutlined />}
                         allowClear
-                        onSearch={(value) => setFilter('licensePlate')(value.trim())}
-                        style={{ width: 220 }}
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        style={{ width: 240 }}
                     />
                     <ApartmentSelect
                         apartments={apartments}
@@ -207,7 +238,7 @@ export default function VehiclesPage() {
                 <Table
                     rowKey="id"
                     loading={loading}
-                    dataSource={sorted}
+                    dataSource={filtered}
                     columns={columns}
                     pagination={{ pageSize: 10, showTotal: (total) => `${total} xe`, hideOnSinglePage: true }}
                     scroll={{ x: 900 }}
