@@ -13,7 +13,7 @@ Chỉ hai thao tác `POST /api/auth/login` và `POST /api/auth/register` cho ph�
 | `POST /api/admin/users/{id}/approval` | `ADMIN`. `{ "role": "MANAGER" }` hoặc `ACCOUNTANT` / `ADMIN` | `204` sau khi gán vai trò và kích hoạt trong cùng giao dịch. `400` dữ liệu sai, `404` thiếu hồ sơ, `409` sai trạng thái. |
 | `POST /api/admin/users/{id}/lock` | `ADMIN`. Body rỗng | `204` sau khi tắt hoạt động và giữ vai trò. `404` thiếu hồ sơ, `409` sai trạng thái. |
 
-Mật khẩu đăng ký và mật khẩu mới dùng tối đa 72 byte UTF-8. Backend kiểm tra trạng thái tài khoản trong MySQL ở mỗi request có Bearer JWT. Sau khóa, JWT đã cấp nhận `401` từ request kế tiếp. Đổi mật khẩu cập nhật hash. JWT đã cấp vẫn dùng được đến khi hết hạn nếu tài khoản còn hoạt động. Payload hồ sơ giữ năm trường nêu trên. Quyền thao tác do BE kiểm tra theo vai trò, gồm quyền cư trú trong [hợp đồng luồng 2](flow2-residency.md).
+Mật khẩu đăng ký và mật khẩu mới dùng tối đa 72 byte UTF-8. Backend kiểm tra trạng thái tài khoản trong MySQL ở mỗi request có Bearer JWT. Sau khóa, JWT đã cấp nhận `401` từ request kế tiếp. Đổi mật khẩu cập nhật hash. JWT đã cấp vẫn dùng được đến khi hết hạn nếu tài khoản còn hoạt động. Payload hồ sơ giữ sáu trường nêu trên. Quyền thao tác do BE kiểm tra theo vai trò, gồm quyền cư trú trong [hợp đồng luồng 2](flow2-residency.md).
 
 ## Bootstrap quản trị viên trên DB phát triển mới
 

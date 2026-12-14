@@ -2,7 +2,7 @@
 
 Dành cho thành viên lấy code từ nhánh `develop` về để chạy và test. Các lệnh dưới đây dùng **PowerShell** có sẵn của Windows (5.1). Đường dẫn ví dụ `D:\IT3180-BlueMoon` — thay bằng thư mục repo trên máy bạn.
 
-Cần cài sẵn: **Git**, **JDK 21** (`java -version`), **Node.js 18+** (`node -v`), **MySQL Server 8** + **MySQL Workbench**.
+Cần cài sẵn: **Git**, **JDK 21** (`java -version`, `JAVA_HOME`), **Node.js 20.19+ hoặc 22.12+** (`node -v`), **MySQL Server 8** + **MySQL Workbench**.
 
 ---
 
@@ -48,6 +48,8 @@ $env:JWT_SECRET.Length   # phải ra 44
 ```
 
 > `JWT_SECRET` phải là chuỗi base64 của ít nhất 32 byte. Gõ tay chuỗi ngắn kiểu `abcd` sẽ làm đăng nhập lỗi 500.
+>
+> Nếu máy cài nhiều phiên bản Java (VD cả JRE 8 và JDK 21), đặt thêm `JAVA_HOME` trỏ tới thư mục JDK 21: `[Environment]::SetEnvironmentVariable('JAVA_HOME', 'C:\Program Files\Java\jdk-21...', 'User')`.
 
 ### 4. Chạy backend
 
@@ -99,7 +101,7 @@ Mật khẩu của các tài khoản trong seed là hash giả, **không đăng 
 
    Test duyệt tài khoản: đăng ký thêm một tài khoản mới, đăng nhập `admin` → **Tài khoản → Chờ duyệt** → duyệt và chọn vai trò. (`pending_user` trong seed đã có vai trò nên không hiện ở danh sách chờ duyệt.)
 
-> Hiện backend chưa trả vai trò cho frontend nên menu không ẩn theo vai trò. Vào trang không có quyền sẽ thấy thông báo lỗi 403 — đó là backend chặn đúng, không phải lỗi.
+> Backend đã trả trường `role` trong `GET /api/auth/me`, nên menu trái và các nút thao tác tự ẩn/hiện theo vai trò (backend vẫn kiểm tra quyền độc lập và trả `403` nếu vượt quyền). Nếu trình duyệt còn lưu phiên đăng nhập cũ chưa có `role`, hãy đăng xuất và đăng nhập lại.
 
 ---
 
